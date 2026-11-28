@@ -20,25 +20,39 @@ final class SafetyInboxViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private let service: SafetyService
+    private let fetchInbox: (SafetyInboxStatus) async throws -> [ModerationSafetyRequest]
+    private var latestLoadID: UUID?
 
-    init(service: SafetyService = SafetyService()) {
+    init(
+        service: SafetyService = SafetyService(),
+        fetchInbox: ((SafetyInboxStatus) async throws -> [ModerationSafetyRequest])? = nil
+    ) {
         self.service = service
+        self.fetchInbox = fetchInbox ?? { try await service.inbox(status: $0) }
     }
 
     func load(status: SafetyInboxStatus) async {
 
-        guard !isLoading else { return }
+        guard !Task.isCancelled else { return }
+
+        let loadID = UUID()
+        latestLoadID = loadID
 
         isLoading = true
         errorMessage = nil
 
-        defer { isLoading = false }
+        defer {
+            if latestLoadID == loadID {
+                isLoading = false
+            }
+        }
 
         do {
-            requests = try await service.inbox(
-                status: status
-            )
+            let results = try await fetchInbox(status)
+            guard latestLoadID == loadID, !Task.isCancelled else { return }
+            requests = results
         } catch {
+            guard latestLoadID == loadID, !Task.isCancelled else { return }
             requests = []
             errorMessage = error.localizedDescription
         }
