@@ -39,6 +39,7 @@ struct CreatePostView: View {
     @State private var isShowingDiscardConfirmation = false
     @State private var isShowingStageFailure = false
     @State private var heldMovedStage = false
+    @State private var nonce: UUID
 
     let onPostCreated: (Post) -> Void
 
@@ -52,6 +53,7 @@ struct CreatePostView: View {
         let saved = SavedPostDraft.load(for: userId)
         self.userId = userId
         _restoredDraft = State(initialValue: saved)
+        _nonce = State(initialValue: saved?.nonce ?? UUID())
         self.initialProject = usable
         _content = State(initialValue: saved?.content ?? "")
         _kind = State(initialValue: saved?.kind ?? .note)
@@ -77,7 +79,8 @@ struct CreatePostView: View {
         return SavedPostDraft(
             content: content,
             projectId: needsProjectCheck ? restoredDraft?.projectId : selectedProject?.id,
-            kind: kind
+            kind: kind,
+            nonce: nonce
         )
     }
 
@@ -611,7 +614,8 @@ struct CreatePostView: View {
             content: draft.trimmedContent,
             projectId: selectedProject?.id,
             kind: kind,
-            newStage: movesStage ? nextStage : nil
+            newStage: movesStage ? nextStage : nil,
+            nonce: nonce
         )
 
         guard success else {

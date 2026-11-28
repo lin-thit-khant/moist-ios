@@ -13,6 +13,8 @@ final class HeldQueueViewModel: ObservableObject {
     @Published private(set) var hasLoaded = false
     @Published private(set) var decidingId: UUID?
     @Published private(set) var errorMessage: String?
+    /// Why a decision was refused. Shown as an alert.
+    @Published var refusal: String?
 
     private let service: HeldPostService
 
@@ -41,13 +43,15 @@ final class HeldQueueViewModel: ObservableObject {
         defer { decidingId = nil }
 
         do {
-            try await service.decide(id: item.id, approve: approve)
+            try await service.decide(
+                id: item.id, approve: approve, appealed: item.appealed
+            )
             items.removeAll { $0.id == item.id }
         } catch {
             let message = PublicationErrorMessage.from(error)
-            // Someone else may have decided it already.
+            // Show the row as it is now before explaining.
             await load()
-            errorMessage = message
+            refusal = message
         }
     }
 }

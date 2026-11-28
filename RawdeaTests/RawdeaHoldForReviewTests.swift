@@ -65,6 +65,41 @@ final class RawdeaHoldForReviewTests: XCTestCase {
         XCTAssertFalse(final.message.contains("ask"))
     }
 
+    func testSendingADraftAgainUsesTheSameId() {
+        let nonce = UUID()
+        let project = UUID()
+        func id(
+            _ content: String = "a.com b.com",
+            nonce used: UUID = nonce,
+            projectId: UUID? = project,
+            kind: PostKind = .note
+        ) -> UUID {
+            SavedPostDraft.submissionId(
+                nonce: used, content: content, projectId: projectId, kind: kind
+            )
+        }
+
+        XCTAssertEqual(id(), id())
+        XCTAssertNotEqual(id(), id("changed"))
+        XCTAssertNotEqual(id(), id(nonce: UUID()))
+        XCTAssertNotEqual(id(), id(projectId: nil))
+        XCTAssertNotEqual(id(), id(kind: .question))
+    }
+
+    func testRefusedDecisionsHavePlainMessages() {
+        func message(_ server: String) -> String {
+            PublicationErrorMessage.from(ServerError(errorDescription: server))
+        }
+        XCTAssertTrue(message("RAWDEA_HELD_CHANGED: appealed since loaded").contains("changed"))
+        XCTAssertTrue(message("RAWDEA_HELD_AUTHOR_SUSPENDED").contains("suspended"))
+        XCTAssertTrue(PublicationErrorMessage.isAlreadyPosted(
+            ServerError(errorDescription: "RAWDEA_ALREADY_POSTED")
+        ))
+        XCTAssertFalse(PublicationErrorMessage.isAlreadyPosted(
+            ServerError(errorDescription: "RAWDEA_RATE_LIMIT")
+        ))
+    }
+
     func testAccountAge() {
         let now = Date()
         func age(_ days: Double) -> String {

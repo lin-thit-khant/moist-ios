@@ -238,6 +238,40 @@ final class RawdeaProjectLabDataTests: XCTestCase {
         }
     }
 
+    func testSendingTheSameDraftAgainDoesNotDuplicate() async throws {
+
+        let author = try await makeUser()
+        let compose = CreatePostViewModel(
+            postService: author.posts,
+            projectService: author.projects,
+            heldPostService: HeldPostService(client: author.client)
+        )
+        let published = UUID()
+        let held = UUID()
+
+        let first = await compose.publish(content: "Sent once", nonce: published)
+        XCTAssertTrue(first)
+        let firstId = try XCTUnwrap(compose.publishedPost?.id)
+        let again = await compose.publish(content: "Sent once", nonce: published)
+        XCTAssertTrue(again)
+        XCTAssertEqual(compose.publishedPost?.id, firstId)
+
+        for _ in 1...3 {
+            let sent = await compose.publish(
+                content: "Notes: example.com", nonce: held
+            )
+            XCTAssertTrue(sent, compose.errorMessage ?? "")
+            XCTAssertEqual(compose.heldReason, .newAccountLink)
+        }
+
+        // Two sends so far count, so a third still fits.
+        let third = await compose.publish(content: "Third", nonce: UUID())
+        XCTAssertTrue(third, compose.errorMessage ?? "")
+
+        let mine = try await author.posts.fetchPosts(userId: author.id)
+        XCTAssertEqual(mine.map(\.content).sorted(), ["Sent once", "Third"])
+    }
+
     // MARK: - Best Reply
 
     func testOnlyQuestionAuthorChoosesBestReply() async throws {

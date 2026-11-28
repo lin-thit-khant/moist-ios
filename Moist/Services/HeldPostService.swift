@@ -20,7 +20,8 @@ struct HeldPostService {
     func hold(
         content: String,
         projectId: UUID?,
-        kind: PostKind
+        kind: PostKind,
+        id: UUID? = nil
     ) async throws -> HoldReason {
 
         var parameters: [String: String] = [
@@ -28,6 +29,7 @@ struct HeldPostService {
             "p_kind": kind.rawValue
         ]
         parameters["p_project_id"] = projectId?.uuidString
+        parameters["p_id"] = id?.uuidString
 
         return try await client
             .rpc("rawdea_hold_post", params: parameters)
@@ -63,11 +65,14 @@ struct HeldPostService {
             .value
     }
 
-    func decide(id: UUID, approve: Bool) async throws {
+    /// `appealed` is what the moderator saw. The server refuses if it changed.
+    func decide(id: UUID, approve: Bool, appealed: Bool) async throws {
         try await client
             .rpc(
                 "rawdea_moderation_decide_held",
-                params: HeldDecision(id: id, approve: approve)
+                params: HeldDecision(
+                    id: id, approve: approve, appealed: appealed
+                )
             )
             .execute()
     }
@@ -77,9 +82,11 @@ private struct HeldDecision: Encodable {
 
     let id: UUID
     let approve: Bool
+    let appealed: Bool
 
     enum CodingKeys: String, CodingKey {
         case id = "p_id"
         case approve = "p_approve"
+        case appealed = "p_appealed"
     }
 }

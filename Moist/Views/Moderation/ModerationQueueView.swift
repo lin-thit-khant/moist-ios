@@ -67,6 +67,18 @@ struct ModerationQueueView: View {
             await viewModel.prepare()
         }
 
+        .alert(
+            "Not decided",
+            isPresented: Binding(
+                get: { heldViewModel.refusal != nil },
+                set: { if !$0 { heldViewModel.refusal = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(heldViewModel.refusal ?? "")
+        }
+
         .task(id: viewModel.isAuthorized) {
             guard viewModel.isAuthorized == true else { return }
             await heldViewModel.load()

@@ -29,12 +29,14 @@ struct PostService {
     func createPost(
         content: String,
         projectId: UUID? = nil,
-        kind: PostKind = .note
+        kind: PostKind = .note,
+        id: UUID? = nil
     ) async throws -> Post {
         
         let user = try await client.auth.session.user
         
         let newPost = NewPost(
+            id: id,
             userId: user.id,
             content: content.trimmingCharacters(
                 in: .whitespacesAndNewlines
@@ -306,12 +308,14 @@ struct PostService {
 
 private struct NewPost: Encodable {
     
+    let id: UUID?
     let userId: UUID
     let content: String
     let projectId: UUID?
     let kind: PostKind
     
     enum CodingKeys: String, CodingKey {
+        case id
         case userId = "user_id"
         case content
         case projectId = "project_id"

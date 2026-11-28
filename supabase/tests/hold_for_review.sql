@@ -12,11 +12,13 @@ from (values
     ('0000ddd1-0000-4000-8000-000000000000'::uuid, interval '2 days'),   -- new
     ('0000ddd2-0000-4000-8000-000000000000'::uuid, interval '30 days'),  -- established
     ('0000ddd3-0000-4000-8000-000000000000'::uuid, interval '30 days'),  -- moderator
-    ('0000ddd4-0000-4000-8000-000000000000'::uuid, interval '2 days')    -- new, for links
+    ('0000ddd4-0000-4000-8000-000000000000'::uuid, interval '2 days'),   -- new, for links
+    ('0000ddd5-0000-4000-8000-000000000000'::uuid, interval '30 days')  -- second moderator
 ) as t(id, age);
 
 insert into private.rawdea_moderators (user_id)
-values ('0000ddd3-0000-4000-8000-000000000000');
+values ('0000ddd3-0000-4000-8000-000000000000'),
+       ('0000ddd5-0000-4000-8000-000000000000');
 
 create function pg_temp.act_as(n int) returns void language plpgsql as $$
 begin
@@ -134,7 +136,7 @@ select pg_temp.refused(
     format('select public.rawdea_hold_post(''a.com b.com'', %L)', (select id from other_project)),
     'That Project is not available');
 select public.rawdea_hold_post('Second one: a.com b.com');
-select pg_temp.refused('select public.rawdea_moderation_decide_held(gen_random_uuid(), true)',
+select pg_temp.refused('select public.rawdea_moderation_decide_held(gen_random_uuid(), true, false)',
                        'Moderator access required');
 
 -- Moderator: approve one, remove one -------------------------------------
@@ -145,8 +147,8 @@ create temporary table held on commit drop as
     where content in ('My notes: example.com/notes', 'Second one: a.com b.com');
 select pg_temp.check_that((select count(*) from held) = 2, 'both holds are queued with a reason');
 
-select public.rawdea_moderation_decide_held(id, true) from held where content like 'My notes%';
-select public.rawdea_moderation_decide_held(id, false) from held where content like 'Second one%';
+select public.rawdea_moderation_decide_held(id, true, false) from held where content like 'My notes%';
+select public.rawdea_moderation_decide_held(id, false, false) from held where content like 'Second one%';
 
 select pg_temp.check_that(
     exists (select 1 from public.posts p join held h on h.id = p.id
@@ -155,7 +157,7 @@ select pg_temp.check_that(
 select pg_temp.check_that(
     not exists (select 1 from public.posts where content like 'Second one%'), 'removed post stays out');
 select pg_temp.refused(
-    format('select public.rawdea_moderation_decide_held(%L, true)',
+    format('select public.rawdea_moderation_decide_held(%L, true, false)',
            (select id from held where content like 'Second one%')),
     'already been decided');
 
@@ -187,7 +189,16 @@ select pg_temp.act_as(3);
 select pg_temp.check_that(
     (select appealed from public.rawdea_moderation_held_queue() where content like 'Second one%'),
     'appeal returns to the queue');
-select public.rawdea_moderation_decide_held(id, false) from held where content like 'Second one%';
+-- A screen loaded before the appeal cannot decide it.
+select pg_temp.refused(
+    format('select public.rawdea_moderation_decide_held(%L, %s, false)', id, choice),
+    'RAWDEA_HELD_CHANGED: appealed since loaded')
+from held, (values ('true'), ('false')) as c(choice)
+where content like 'Second one%';
+select pg_temp.check_that(
+    (select appealed from public.rawdea_moderation_held_queue() where content like 'Second one%'),
+    'a refused stale decision leaves the appeal waiting');
+select public.rawdea_moderation_decide_held(id, false, true) from held where content like 'Second one%';
 
 select pg_temp.act_as(2);
 select pg_temp.refused(
@@ -198,6 +209,122 @@ select pg_temp.refused(
 set local role anon;
 select pg_temp.refused('select * from public.rawdea_my_held_posts()', 'permission denied');
 select pg_temp.refused('select public.rawdea_hold_post(''a.com b.com'')', 'permission denied');
+
+-- An approved progress post keeps its kind and Project. The requested stage
+-- move is skipped when Compose sends the post for review.
+set local role authenticated;
+select pg_temp.act_as(1);
+select public.rawdea_hold_post('Progress notes: a.com b.com', id, 'progress')
+from other_project;
+
+select pg_temp.act_as(2);
+select pg_temp.check_that(
+    not exists (select 1 from public.posts where content = 'Progress notes: a.com b.com'),
+    'another author cannot read pending content in public posts');
+
+select pg_temp.act_as(3);
+create temporary table held_progress on commit drop as
+    select h.id, p.id as project_id, p.stage
+    from public.rawdea_moderation_held_queue() h
+    join other_project op on true
+    join public.projects p on p.id = op.id
+    where h.content = 'Progress notes: a.com b.com';
+select pg_temp.check_that((select count(*) from held_progress) = 1, 'progress post is queued');
+select public.rawdea_moderation_decide_held(id, true, false) from held_progress;
+
+select pg_temp.act_as(5);
+select pg_temp.refused(
+    format('select public.rawdea_moderation_decide_held(%L, false, false)', (select id from held_progress)),
+    'already been decided');
+select pg_temp.check_that(
+    exists (select 1 from public.posts p join held_progress h on p.id = h.id
+            where p.project_id = h.project_id and p.kind = 'progress'),
+    'approval publishes the progress post in the selected Project');
+select pg_temp.check_that(
+    exists (select 1 from public.projects p join held_progress h on p.id = h.project_id
+            where p.stage = h.stage),
+    'approval leaves the Project stage unchanged');
+
+-- Resending after a lost connection ------------------------------------
+
+reset role;
+delete from private.rawdea_post_log
+where user_id = '0000ddd4-0000-4000-8000-000000000000';
+set local role authenticated;
+select pg_temp.act_as(4);
+select public.rawdea_hold_post('Resent: example.com', null, 'note', '0000eee1-0000-4000-8000-000000000000');
+select pg_temp.check_that(
+    public.rawdea_hold_post('Resent: example.com', null, 'note', '0000eee1-0000-4000-8000-000000000000')
+        = 'new_account_link',
+    'a resend returns the same reason');
+select pg_temp.refused(
+    'insert into public.posts (id, user_id, content) values (''0000eee1-0000-4000-8000-000000000000'', ''0000ddd4-0000-4000-8000-000000000000'', ''Resent: example.com'')',
+    'RAWDEA_FILTER_HELD:new_account_link');
+insert into public.posts (id, user_id, content) values
+    ('0000eee2-0000-4000-8000-000000000000', '0000ddd4-0000-4000-8000-000000000000', 'Allowed once'),
+    ('0000eee3-0000-4000-8000-000000000000', '0000ddd4-0000-4000-8000-000000000000', 'Third of the hour');
+-- At the limit, a resend is still recognised rather than limited.
+select pg_temp.refused(
+    'insert into public.posts (id, user_id, content) values (''0000eee2-0000-4000-8000-000000000000'', ''0000ddd4-0000-4000-8000-000000000000'', ''Allowed once'')',
+    'RAWDEA_ALREADY_POSTED');
+select pg_temp.refused(
+    'insert into public.posts (id, user_id, content) values (''0000eee1-0000-4000-8000-000000000000'', ''0000ddd4-0000-4000-8000-000000000000'', ''Resent: example.com'')',
+    'RAWDEA_FILTER_HELD');
+select public.rawdea_hold_post('Resent: example.com', null, 'note', '0000eee1-0000-4000-8000-000000000000');
+select pg_temp.refused(
+    'select public.rawdea_hold_post(''Other: example.com'', null, ''note'', ''0000eee2-0000-4000-8000-000000000000'')',
+    'RAWDEA_ALREADY_POSTED');
+reset role;
+select pg_temp.check_that(
+    (select count(*) from private.rawdea_held_posts where content = 'Resent: example.com') = 1,
+    'resends queue one post');
+select pg_temp.check_that(
+    (select count(*) from private.rawdea_post_log
+     where user_id = '0000ddd4-0000-4000-8000-000000000000') = 3,
+    'resends do not count against the limit');
+-- Another account cannot take over or read through someone's id.
+set local role authenticated;
+select pg_temp.act_as(2);
+select pg_temp.refused(
+    'select public.rawdea_hold_post(''Resent: example.com b.com'', null, ''note'', ''0000eee1-0000-4000-8000-000000000000'')',
+    'duplicate key');
+
+-- Suspended author ------------------------------------------------------
+
+reset role;
+with report as (
+    insert into public.content_reports (
+        reporter_id, subject_user_id, target_type, target_id, reason,
+        evidence_text, evidence_username, status,
+        reviewer_id, reviewed_at, resolution_note
+    )
+    values (
+        '0000ddd2-0000-4000-8000-000000000000', '0000ddd4-0000-4000-8000-000000000000',
+        'account', '0000ddd4-0000-4000-8000-000000000000', 'spam',
+        'fixture', 'fixture', 'actioned',
+        '0000ddd3-0000-4000-8000-000000000000', now(), 'Test fixture'
+    )
+    returning id
+)
+insert into private.moderation_enforcements (target_type, target_id, source_report_id, moderator_id)
+select 'account', '0000ddd4-0000-4000-8000-000000000000', id, '0000ddd3-0000-4000-8000-000000000000'
+from report;
+set local role authenticated;
+select pg_temp.act_as(3);
+select pg_temp.refused(
+    'select public.rawdea_moderation_decide_held(''0000eee1-0000-4000-8000-000000000000'', true, false)',
+    'RAWDEA_HELD_AUTHOR_SUSPENDED');
+select pg_temp.check_that(
+    exists (select 1 from public.rawdea_moderation_held_queue()
+            where id = '0000eee1-0000-4000-8000-000000000000'),
+    'a refused approval stays queued');
+select public.rawdea_moderation_decide_held('0000eee1-0000-4000-8000-000000000000', false, false);
+reset role;
+select pg_temp.check_that(
+    not exists (select 1 from public.posts where id = '0000eee1-0000-4000-8000-000000000000')
+    and (select status from private.rawdea_held_posts
+         where id = '0000eee1-0000-4000-8000-000000000000') = 'removed',
+    'a suspended author''s post can only be removed');
 
 reset role;
 \echo 'hold_for_review: all checks passed'

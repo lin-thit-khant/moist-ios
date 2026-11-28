@@ -39,7 +39,8 @@ final class CreatePostViewModel: ObservableObject {
         content: String,
         projectId: UUID? = nil,
         kind: PostKind = .note,
-        newStage: ProjectStage? = nil
+        newStage: ProjectStage? = nil,
+        nonce: UUID? = nil
     ) async -> Bool {
         guard !isPublishing else { return false }
         
@@ -68,12 +69,33 @@ final class CreatePostViewModel: ObservableObject {
             isPublishing = false
         }
         
-        do {
-            let post = try await postService.createPost(
+        let submissionId = nonce.map {
+            SavedPostDraft.submissionId(
+                nonce: $0,
                 content: trimmedContent,
                 projectId: projectId,
                 kind: kind
             )
+        }
+        
+        do {
+            let post: Post
+            do {
+                post = try await postService.createPost(
+                    content: trimmedContent,
+                    projectId: projectId,
+                    kind: kind,
+                    id: submissionId
+                )
+            } catch {
+                // An earlier send arrived but its answer was lost.
+                guard let submissionId,
+                      PublicationErrorMessage.isAlreadyPosted(error),
+                      let earlier = try await postService
+                          .fetchPost(postId: submissionId)
+                else { throw error }
+                post = earlier
+            }
             publishedPost = post
             
             // The post is already public here, so a failed
@@ -103,7 +125,8 @@ final class CreatePostViewModel: ObservableObject {
                 heldReason = try await heldPostService.hold(
                     content: trimmedContent,
                     projectId: projectId,
-                    kind: kind
+                    kind: kind,
+                    id: submissionId
                 )
                 return true
             } catch {

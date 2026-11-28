@@ -10,6 +10,13 @@ import Foundation
 
 enum PublicationErrorMessage {
 
+    /// This exact send already created a post.
+    static func isAlreadyPosted(_ error: Error) -> Bool {
+        let details = "\(error.localizedDescription) \(String(reflecting: error))"
+        return details.contains("RAWDEA_ALREADY_POSTED") ||
+            details.contains("posts_pkey")
+    }
+
     static func from(_ error: Error) -> String {
 
         // Supabase may format the PostgREST
@@ -21,6 +28,16 @@ enum PublicationErrorMessage {
         \(error.localizedDescription)
         \(String(reflecting: error))
         """.lowercased()
+
+        if details.contains("rawdea_held_changed") {
+
+            return "This post changed since you opened it. Check it again before deciding."
+        }
+
+        if details.contains("rawdea_held_author_suspended") {
+
+            return "This author is suspended, so the post can't be approved. You can remove it."
+        }
 
         if details.contains("rawdea_rate_limit") {
 
