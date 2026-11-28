@@ -17,6 +17,8 @@ Last updated: 2026-11-28. Verify with git before starting work. Keep this file u
   (TEST_RUNNER_RAWDEA_RELEASE_CHECK=1; fails until set).
 - Local post drafts e0076b5. Hold for review 628c68e (migration local only; SQL test in supabase/tests passed; 73
   XCTest passed, 1 skipped; sampled sizes and Light/Dark).
+- Hold follow-up (uncommitted; migration 20261128130000 local only): stale or suspended-author decisions refused, resends
+  deduplicated, inbox keeps newest load. SQL: second decision refused; 76 XCTest, 1 skipped. Maestro (pre-fix): submit, approve.
 ## Standing decisions
 - 1:1 with prototype Gkq2TXsyMs7N37rMVunFHx (2026-11-27): show counts; system font; darker grey; keep the Following
   switch; no Apple sign-in, Share links or Terms link until real.
@@ -28,8 +30,7 @@ Last updated: 2026-11-28. Verify with git before starting work. Keep this file u
 ## Next (implementation needs Lin's approval)
 - Lin: VoiceOver playback, Reduce Motion and Like haptic on a device. Then App Store prep.
 - Release blockers (Lin sets them last): contact email, support, privacy and Terms URLs empty; hosted moderator row
-  needs an admin; hosted needs migration 20261128120000 (old builds then show raw errors for held posts).
-  Terms tick is app-only, not recorded on the server.
+  needs an admin; hosted needs migrations 20261128120000 and 130000 (old builds show raw errors). Terms tick is app-only, not recorded on the server.
 ## Unverified (device and VoiceOver: unchecked everywhere)
 - Prototype parity: largest text in light, Following stage rows. 1:1 part 1: People and About tabs, description
   editing, long-press post actions.
@@ -42,13 +43,12 @@ Last updated: 2026-11-28. Verify with git before starting work. Keep this file u
 - Like: haptic, failure, light largest, other rows. No dark/tinted icon. All-pinned Project. Move, appeals text.
 - Guideline 1.2: VoiceOver, account creation, report actions, inbox replies, Resolved list, failed moderator check,
   tick reset on mode switch, live Terms link. No waiting-count badges.
-- Hold for review: VoiceOver, Contrast, error/loading states, suspended author, simultaneous decisions, held progress
-  post with a stage move. Few insult patterns; no held-post cap.
+- Hold for review: VoiceOver, Contrast, error/loading states, simultaneous decisions, resend after a real network loss.
+  Few insult patterns; no held-post cap.
 - Stage motion: haptics, Contrast, large counts, dark/largest sweep and dots, Reduce Motion list change and dots,
   backgrounded snake. Shipped: haptics, Contrast, from Early, leaving Shipped, change from Compose.
 ## Open observations
-- Moderation: report detail and inbox keep the old grey style; inbox tab change during a load is ignored (from code).
-  Guidelines link under 44 pt. Held heading stays pinned at largest text.
+- Moderation: report detail and inbox keep the old grey style; guidelines link under 44 pt. Held heading stays pinned at largest text.
 - Home stage rows show Shipped as a white last segment, unlike the page. Burmese in simulator languages loosens line
   spacing. Home makes one request per followed Project.
 - Early dots replay returning to a Home-opened Project (ProjectRouteView rebuilds); haptics uncapped; white current
