@@ -123,7 +123,13 @@ struct ProjectService {
     ) async throws -> [ProjectStageEvent] {
         try await client
             .from("project_stage_events")
-            .select()
+            .select("""
+                *,
+                credits: project_stage_credits(
+                    user_id,
+                    person: profiles!project_stage_credits_user_id_fkey(username)
+                )
+                """)
             .eq("project_id", value: projectId)
             .order("created_at", ascending: false)
             .execute()
@@ -156,6 +162,9 @@ struct ProjectService {
                 id,
                 to_stage,
                 created_at,
+                cycle,
+                starts_cycle,
+                cycle_name,
                 project: projects!inner(
                     id,
                     name,
@@ -167,6 +176,47 @@ struct ProjectService {
             .eq("project.is_archived", value: false)
             .order("created_at", ascending: false)
             .limit(limit)
+            .execute()
+            .value
+    }
+    
+    func startCycle(
+        projectId: UUID,
+        note: String,
+        name: String,
+        stage: ProjectStage
+    ) async throws -> Project {
+        try await client
+            .rpc("rawdea_start_cycle", params: [
+                "p_project_id": projectId.uuidString,
+                "p_note": note,
+                "p_name": name,
+                "p_stage": stage.rawValue
+            ])
+            .execute()
+            .value
+    }
+    
+    func undoCycle(projectId: UUID) async throws -> Project {
+        try await client
+            .rpc("rawdea_undo_cycle", params: ["p_project_id": projectId.uuidString])
+            .execute()
+            .value
+    }
+    
+    func setSuggestionsEnabled(
+        projectId: UUID,
+        enabled: Bool
+    ) async throws -> Project {
+        let user = try await client.auth.session.user
+        
+        return try await client
+            .from("projects")
+            .update(["suggestions_enabled": enabled])
+            .eq("id", value: projectId)
+            .eq("user_id", value: user.id)
+            .select()
+            .single()
             .execute()
             .value
     }

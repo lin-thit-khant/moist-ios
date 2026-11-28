@@ -304,6 +304,18 @@ struct RawdeaSettingsView: View {
                     value: \.likes
                 )
 
+                preferenceToggle(
+                    "Suggestions",
+                    detail: "New suggestions for your Projects, and answers to yours",
+                    value: \.suggestions
+                )
+
+                preferenceToggle(
+                    "Credit and cycles",
+                    detail: "When you're credited, or a Project you helped starts a new cycle",
+                    value: \.collaboration
+                )
+
             } else if preferencesError == nil {
 
                 RawdeaLoadingIndicator("Loading notification settings...")

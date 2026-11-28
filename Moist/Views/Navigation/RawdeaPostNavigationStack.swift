@@ -16,6 +16,10 @@ enum RawdeaPostRoute: Hashable {
     case following
     case followers
     case settings
+    case suggestions(UUID)
+    case mySuggestions(UUID?)
+    case contributors(UUID)
+    case invitation(UUID)
 }
 
 private struct RawdeaOpenExploreActionKey: EnvironmentKey {
@@ -132,6 +136,26 @@ struct RawdeaPostNavigationStack<Content: View>: View {
                     case .settings:
 
                         RawdeaSettingsView()
+
+                    case .suggestions(let projectId):
+
+                        SuggestionListView(
+                            scope: .review(projectId: projectId)
+                        )
+
+                    case .contributors(let projectId):
+
+                        ContributorsView(projectId: projectId)
+
+                    case .invitation(let projectId):
+
+                        ContributorInviteView(projectId: projectId)
+
+                    case .mySuggestions(let projectId):
+
+                        SuggestionListView(
+                            scope: .mine(projectId: projectId)
+                        )
                     }
                 }
         }

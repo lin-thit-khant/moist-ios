@@ -24,15 +24,18 @@ final class CreatePostViewModel: ObservableObject {
     private let postService: PostService
     private let projectService: ProjectService
     private let heldPostService: HeldPostService
+    private let collaborationService: CollaborationService
     
     init(
         postService: PostService = PostService(),
         projectService: ProjectService = ProjectService(),
-        heldPostService: HeldPostService? = nil
+        heldPostService: HeldPostService? = nil,
+        collaborationService: CollaborationService? = nil
     ) {
         self.postService = postService
         self.projectService = projectService
         self.heldPostService = heldPostService ?? HeldPostService()
+        self.collaborationService = collaborationService ?? CollaborationService()
     }
     
     func publish(
@@ -40,7 +43,8 @@ final class CreatePostViewModel: ObservableObject {
         projectId: UUID? = nil,
         kind: PostKind = .note,
         newStage: ProjectStage? = nil,
-        nonce: UUID? = nil
+        nonce: UUID? = nil,
+        isContribution: Bool = false
     ) async -> Bool {
         guard !isPublishing else { return false }
         
@@ -122,12 +126,24 @@ final class CreatePostViewModel: ObservableObject {
             // The server refused to publish it directly.
             // Send it to the moderator queue.
             do {
-                heldReason = try await heldPostService.hold(
-                    content: trimmedContent,
-                    projectId: projectId,
-                    kind: kind,
-                    id: submissionId
-                )
+                // A contributor's post is queued for the Project
+                // they don't own.
+                if isContribution, let projectId {
+                    heldReason = try await collaborationService
+                        .holdContribution(
+                            content: trimmedContent,
+                            projectId: projectId,
+                            kind: kind,
+                            id: submissionId
+                        )
+                } else {
+                    heldReason = try await heldPostService.hold(
+                        content: trimmedContent,
+                        projectId: projectId,
+                        kind: kind,
+                        id: submissionId
+                    )
+                }
                 return true
             } catch {
                 errorMessage = PublicationErrorMessage.from(error)

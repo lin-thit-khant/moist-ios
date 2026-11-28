@@ -420,7 +420,23 @@ struct NotificationsView: View {
                 notification.actorId
             )
 
-        case .projectFollow, .stageChange:
+        case .suggestionsWaiting:
+
+            return notification.projectId.map { .suggestions($0) }
+
+        case .suggestionDeclined:
+
+            return .mySuggestions(notification.projectId)
+
+        case .contributorInvite:
+
+            return notification.projectId.map { .invitation($0) }
+
+        case .contributorPrompt:
+
+            return notification.projectId.map { .contributors($0) }
+
+        case .projectFollow, .stageChange, .credited, .cycleStarted:
 
             guard let projectId =
                 notification.projectId else {
@@ -430,7 +446,7 @@ struct NotificationsView: View {
 
             return .project(projectId)
 
-        case .postLike, .postComment, .bestAnswer:
+        case .postLike, .postComment, .bestAnswer, .suggestionApproved:
 
             guard let postId =
                 notification.postId else {
