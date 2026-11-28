@@ -448,12 +448,19 @@ select pg_temp.check_that(
     (select project_id = pg_temp.pid(1) and user_id = pg_temp.uid(2)
      from public.posts where content = 'look a.com b.com'), 'approved contribution lands in the Project');
 
--- A resend of an approved contribution is refused, not queued again.
+-- A resend of an approved contribution answers as before and queues nothing,
+-- the same as rawdea_hold_post.
 select pg_temp.act_as(2);
-select pg_temp.refused(
-    format('select public.rawdea_hold_contribution(%L, %L, ''note'', %L)', 'look a.com b.com', pg_temp.pid(1),
-           (select id from public.posts where content = 'look a.com b.com')),
-    'RAWDEA_ALREADY_POSTED');
+select pg_temp.check_that(
+    public.rawdea_hold_contribution('look a.com b.com', pg_temp.pid(1), 'note',
+        (select id from public.posts where content = 'look a.com b.com')) = 'several_links',
+    'resend after approval answers');
+reset role;
+select pg_temp.check_that(
+    (select count(*) = 1 and bool_and(status = 'approved')
+     from private.rawdea_held_posts where content = 'look a.com b.com'),
+    'resend after approval queues nothing');
+set local role authenticated;
 
 -- Leaving, removing.
 select pg_temp.act_as(2);
