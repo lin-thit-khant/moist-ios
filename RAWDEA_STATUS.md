@@ -1,10 +1,10 @@
 # Rawdea status
 
-Last updated: 2026-11-28. Verify with git before starting work. Keep this file under 60 lines.
+Last updated: 2026-11-30. Verify with git before starting work. Keep this file under 60 lines.
 ## Repository
 - Branch: feature/rawdea-migration. Graphify ignored 57e4c03; tool rules: AGENTS.md, Tools.
 - Lin approved pushing after every batch (2026-11-26). No force-push. Never commit .cursor/.
-- Latest code and confirmed pushed commit: 628c68e. Local review data: seed_project_lab.sql.
+- Latest confirmed pushed commit: 39d8f8b (Maestro runner). Local review data: seed_project_lab.sql.
 ## Done (verification gaps are under Unverified)
 - Milestones 1-14. UI/UX batches 1-10 48884a4 to 72f9b3f; Direction C 0-7 4674049 to 61c0559.
 - Accessibility 421046a, icon 68ea27b, loader 5580fdd, pull to refresh 4ba8677, Home reader c5a645f, auth 607dbd3.
@@ -17,8 +17,11 @@ Last updated: 2026-11-28. Verify with git before starting work. Keep this file u
   (TEST_RUNNER_RAWDEA_RELEASE_CHECK=1; fails until set).
 - Local post drafts e0076b5. Hold for review 628c68e (migration local only; SQL test in supabase/tests passed; 73
   XCTest passed, 1 skipped; sampled sizes and Light/Dark).
-- Hold follow-up (uncommitted; migration 20261128130000 local only): stale or suspended-author decisions refused, resends
+- Hold follow-up 88c8224, a2aeaab, 54e7154 (migration 20261128130000): stale or suspended-author decisions refused, resends
   deduplicated, inbox keeps newest load. SQL: second decision refused; 76 XCTest, 1 skipped. Maestro (pre-fix): submit, approve.
+- Collaborators e0aba66, 52bba1c, c912d60, e2e25eb, merge e0b43c7, 5d2bb09: followers suggest updates; owner invites
+  approved suggesters (up to 5); stage credit; cycles. 97 XCTest passed, 1 skipped; SQL collaborators and hold_for_review passed.
+  Apply migrations 20261128130000 to 170000 with the app (local: `supabase migration up --local`; hosted untouched).
 ## Standing decisions
 - 1:1 with prototype Gkq2TXsyMs7N37rMVunFHx (2026-11-27): show counts; system font; darker grey; keep the Following
   switch; no Apple sign-in, Share links or Terms link until real.
@@ -28,10 +31,12 @@ Last updated: 2026-11-28. Verify with git before starting work. Keep this file u
 - Hold for review (2026-11-28), posts only: blocked, then new-account limit (3 an hour, under 7 days), then held
   (insult pattern, 2+ links, new-account link). Held edits are refused.
 ## Next (implementation needs Lin's approval)
+- Collaborators is parked for a Circles-only test branch: tap through it before any release; no further building.
 - Lin: VoiceOver playback, Reduce Motion and Like haptic on a device. Then App Store prep.
 - Release blockers (Lin sets them last): contact email, support, privacy and Terms URLs empty; hosted moderator row
-  needs an admin; hosted needs migrations 20261128120000 and 130000 (old builds show raw errors). Terms tick is app-only, not recorded on the server.
+  needs an admin; hosted needs migrations 20261128120000 to 170000 (old builds show raw errors). Terms tick is app-only, not recorded on the server.
 ## Unverified (device and VoiceOver: unchecked everywhere)
+- Collaborators: no hand tap-through or VoiceOver; screens not re-captured after merge; Following tab, Project picker uncaptured.
 - Prototype parity: largest text in light, Following stage rows. 1:1 part 1: People and About tabs, description
   editing, long-press post actions.
 - Project Lab: empty/error states, stage menu failure alert, question in Dark or large text and as reader, new counts
