@@ -1,0 +1,18 @@
+# Run with the Local build and a signed-in local test account.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "^Profile$"
+- tapOn: "^Menu$"
+- tapOn: "^Settings$"
+- scrollUntilVisible:
+    element:
+      text: "^Sign out$"
+    direction: DOWN
+- tapOn: "^Sign out$"
+- tapOn: "^Sign Out$"
+- assertVisible: "Continue with email"
+- stopApp
+- launchApp
+- assertVisible: "Continue with email"
+- assertNotVisible: "^Profile$"

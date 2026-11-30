@@ -1,0 +1,10 @@
+# Signed in. Saves a General post draft containing DRAFT_TEXT.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "^Create$"
+- tapOn: "^Post content$"
+- inputText: ${DRAFT_TEXT}
+- tapOn: "^Cancel$"
+- tapOn: "^Save Draft$"
+- assertVisible: "^Profile$"

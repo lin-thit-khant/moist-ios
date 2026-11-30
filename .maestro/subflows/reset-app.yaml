@@ -1,0 +1,7 @@
+# Signed-out, empty app. Wipes app data and the simulator keychain: dedicated simulator only.
+appId: me.khant.linthit.Moist
+---
+- clearState
+- clearKeychain
+- launchApp
+- assertVisible: "Continue with email"

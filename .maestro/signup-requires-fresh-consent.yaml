@@ -1,0 +1,43 @@
+# Run with the signed-out Local build. The flow never submits the form.
+# Drag the scroll view down to dismiss the iOS keyboard interactively.
+appId: me.khant.linthit.Moist
+---
+- stopApp
+- launchApp
+- tapOn: "Continue with email"
+- tapOn: "Email address"
+- inputText: maestro-consent@example.invalid
+- tapOn:
+    text: "^Show password$"
+    optional: true
+- tapOn: "^Password$"
+- inputText: MaestroLocal123
+- swipe:
+    start: "93%, 46%"
+    end: "93%, 82%"
+- assertVisible:
+    text: "^Create account$"
+    enabled: false
+- tapOn: "I agree to the Terms and Community Guidelines.*"
+- assertVisible:
+    text: "^Create account$"
+    enabled: true
+- tapOn: "Have an account[?] Log in"
+- assertVisible: "Welcome back"
+- tapOn: "New here[?] Create account"
+- assertVisible: "Create your account"
+- tapOn:
+    text: "^Show password$"
+    optional: true
+- tapOn: "^Password$"
+- inputText: MaestroLocal123
+- swipe:
+    start: "93%, 46%"
+    end: "93%, 82%"
+- assertVisible:
+    text: "^Create account$"
+    enabled: false
+- tapOn: "I agree to the Terms and Community Guidelines.*"
+- assertVisible:
+    text: "^Create account$"
+    enabled: true

@@ -1,0 +1,21 @@
+# Run with a signed-in local moderator and the held post waiting in Reports.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "^Profile$"
+- tapOn: "^Menu$"
+- tapOn: "^Settings$"
+- scrollUntilVisible:
+    element:
+      text: "Reports.*"
+    direction: DOWN
+- tapOn: "Reports.*"
+- scrollUntilVisible:
+    element:
+      text: "${POST_BODY}"
+    direction: DOWN
+- tapOn:
+    text: "^Approve$"
+    below:
+      text: "${POST_BODY}"
+- assertNotVisible: "${POST_BODY}"

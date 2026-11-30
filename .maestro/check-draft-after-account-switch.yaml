@@ -1,0 +1,28 @@
+# Start signed in as a disposable local account with a General post draft.
+# DRAFT_TEXT is its unique, plain alphanumeric body. Supply a second local account
+# with no saved draft as SECOND_EMAIL and SECOND_PASSWORD. Ends signed in as that account.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "^Create$"
+- assertVisible: ".*${DRAFT_TEXT}.*"
+- tapOn: "^Cancel$"
+- tapOn:
+    text: "^Save Draft$"
+    optional: true
+- runFlow: sign-out-clears-session.yaml
+- tapOn: "Already have an account[?] Log in"
+- tapOn: "^Email address$"
+- inputText: ${SECOND_EMAIL}
+- tapOn: "^Show password$"
+- tapOn: "^Password$"
+- inputText: ${SECOND_PASSWORD}
+- swipe:
+    start: "93%, 46%"
+    end: "93%, 82%"
+- tapOn: "^Log in$"
+- assertVisible: "^Profile$"
+- tapOn: "^Create$"
+- assertVisible: "^Post content$"
+- assertNotVisible: ".*${DRAFT_TEXT}.*"
+- tapOn: "^Cancel$"

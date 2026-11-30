@@ -1,0 +1,14 @@
+# Run as the same local author once a moderator approves the fixture.
+# Supply the PROJECT_NAME and POST_BODY used by hold-progress-post.yaml.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "Activity"
+- assertVisible: "Your post is live"
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element:
+      text: "${PROJECT_NAME}.*"
+    direction: DOWN
+- tapOn: "${PROJECT_NAME}.*"
+- assertVisible: ".*${POST_BODY}.*"

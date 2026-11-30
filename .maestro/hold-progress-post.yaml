@@ -1,0 +1,19 @@
+# Use the Local build and a signed-in local test account.
+# Supply a unique PROJECT_NAME and POST_BODY containing two links.
+appId: me.khant.linthit.Moist
+---
+- launchApp
+- tapOn: "Create"
+- tapOn: "Post destination, General"
+- tapOn: "Create New Project"
+- tapOn: "Project name"
+- inputText: ${PROJECT_NAME}
+- tapOn: "Create"
+- tapOn: "Progress"
+- tapOn: "Move to In progress"
+- tapOn: "Post content"
+- inputText: ${POST_BODY}
+- tapOn: "^Post$"
+- assertVisible: "Sent for a quick check"
+- assertVisible: "The Project stage didn't change."
+- tapOn: "Done"
