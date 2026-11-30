@@ -414,29 +414,32 @@ struct PostRowView: View {
         .accessibilityHidden(true)
     }
 
-    // "Project · Stage  author  time" on one line where it fits.
+    // "author  Project · Stage  time" on one line where it fits.
     private var threadHeader: some View {
 
         HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
 
-            // Narrow rows put the person under the Project.
+            // Narrow rows put the Project under the person.
             ViewThatFits(in: .horizontal) {
 
                 HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
-                    projectPart
                     authorPart
+                    projectPart
+                    agePart
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
-                    projectPart
+                    authorPart
                     HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
-                        authorPart
+                        projectPart
+                        agePart
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 0) {
-                    projectPart
                     authorPart
+                    projectPart
+                    agePart
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -470,8 +473,8 @@ struct PostRowView: View {
                 layout {
 
                     Text(project.name)
-                        .font(RawdeaTypography.authorName)
-                        .foregroundStyle(RawdeaPalette.primaryText)
+                        .font(RawdeaTypography.secondary)
+                        .foregroundStyle(RawdeaPalette.secondaryText)
 
                     if let stage = project.stage {
                         Text(dynamicTypeSize.isAccessibilitySize ? stage.title : "· \(stage.title)")
@@ -502,12 +505,8 @@ struct PostRowView: View {
         } label: {
 
             Text(post.author?.username ?? authorName)
-                .font(linkedProject == nil
-                    ? RawdeaTypography.authorName
-                    : RawdeaTypography.secondary)
-                .foregroundStyle(linkedProject == nil
-                    ? RawdeaPalette.primaryText
-                    : RawdeaPalette.secondaryText)
+                .font(RawdeaTypography.authorName)
+                .foregroundStyle(RawdeaPalette.primaryText)
                 // A username has no spaces, so wrapping splits it.
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -519,6 +518,9 @@ struct PostRowView: View {
         .accessibilityLabel(
             "View profile for \(authorName), \(authorHandle)"
         )
+    }
+
+    private var agePart: some View {
 
         TimelineView(.periodic(from: .now, by: 60)) { context in
             Text(Self.shortAge(of: post.createdAt, at: context.date))

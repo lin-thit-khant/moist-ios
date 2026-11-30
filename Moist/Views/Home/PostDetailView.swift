@@ -1100,10 +1100,10 @@ struct PostDetailView: View {
                         RawdeaProjectAvatar(name: name)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(name)
+                        Text(author)
                             .font(RawdeaTypography.authorName)
                             .foregroundStyle(RawdeaPalette.primaryText)
-                        Text([author, stage, date].compactMap { $0 }.joined(separator: " · "))
+                        Text([name, stage, date].compactMap { $0 }.joined(separator: " · "))
                             .font(RawdeaTypography.secondary)
                             .foregroundStyle(RawdeaPalette.secondaryText)
                     }
