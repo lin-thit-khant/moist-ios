@@ -590,7 +590,7 @@
 				DEVELOPMENT_TEAM = 92FTD89LAM;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Moist/Info.plist;
+				INFOPLIST_FILE = "Info-Local.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Rawdea;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
