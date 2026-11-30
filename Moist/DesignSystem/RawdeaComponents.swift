@@ -10,6 +10,8 @@ import SwiftUI
 
 struct RawdeaInitialAvatar: View {
     let name: String
+    /// The display name, where `name` is a username. It picks the colour.
+    var colorName: String? = nil
     var size: CGFloat = RawdeaSpacing.avatarColumn
     var font: Font = RawdeaTypography.authorName
 
@@ -20,14 +22,17 @@ struct RawdeaInitialAvatar: View {
             .minimumScaleFactor(0.5)
             .foregroundStyle(RawdeaPalette.primaryText)
             .frame(width: size, height: size)
-            .background(RawdeaPalette.surface, in: Circle())
+            .background(
+                RawdeaPalette.avatarFill(for: colorName.flatMap { $0.isEmpty ? nil : $0 } ?? name),
+                in: Circle()
+            )
             .accessibilityHidden(true)
     }
 }
 
 // MARK: - Project Avatar
 
-/// A Project's initial in the same neutral circle as a person.
+/// A Project's initial in the same kind of circle as a person.
 struct RawdeaProjectAvatar: View {
     let name: String
     var size: CGFloat = RawdeaSpacing.avatarColumn

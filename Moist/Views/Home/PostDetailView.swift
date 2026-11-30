@@ -21,6 +21,7 @@ struct PostDetailView: View {
 
     @State private var commentDraft = ""
     @State private var viewerName: String?
+    @State private var viewerDisplayName: String?
 
     @State private var editingCommentId: UUID?
     @State private var editDraft = ""
@@ -153,9 +154,10 @@ struct PostDetailView: View {
             guard let user = try? await SupabaseManager.client.auth.session.user else {
                 return
             }
-            viewerName = try? await ProfileService()
+            let profile = try? await ProfileService()
                 .fetchProfile(userId: user.id)
-                .username
+            viewerName = profile?.username
+            viewerDisplayName = profile?.displayname
         }
         .toolbar {
             if let post = viewModel.post,
@@ -791,6 +793,7 @@ struct PostDetailView: View {
                 if isQuestion {
                     RawdeaInitialAvatar(
                         name: viewerName ?? "?",
+                        colorName: viewerDisplayName,
                         size: RawdeaSpacing.xl
                     )
                     .frame(height: RawdeaSpacing.minimumTouchTarget)
@@ -1015,6 +1018,7 @@ struct PostDetailView: View {
                 // target. A tap gesture keeps it out of VoiceOver.
                 RawdeaInitialAvatar(
                     name: commentAuthorName(comment),
+                    colorName: comment.author?.displayName,
                     size: RawdeaSpacing.avatarColumn
                 )
                 .frame(

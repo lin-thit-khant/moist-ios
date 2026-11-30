@@ -96,6 +96,7 @@ struct RawdeaActivityCard: View {
         } else {
             RawdeaInitialAvatar(
                 name: notification.actorName,
+                colorName: notification.actor?.displayName,
                 size: RawdeaSpacing.avatarColumn
             )
         }

@@ -37,6 +37,7 @@ struct ProjectMember: Identifiable, Decodable {
 struct ContributorCandidate: Identifiable {
     let userId: UUID
     let username: String
+    var displayName: String? = nil
     let approvedCount: Int
 
     var id: UUID { userId }
@@ -54,6 +55,7 @@ struct ContributorCandidate: Identifiable {
                 ContributorCandidate(
                     userId: userId,
                     username: suggestions.first?.author?.username ?? "someone",
+                    displayName: suggestions.first?.author?.displayName,
                     approvedCount: suggestions.count
                 )
             }

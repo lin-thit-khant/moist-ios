@@ -37,6 +37,32 @@ enum RawdeaPalette {
         increasedDark: 0xD2D7DC
     )
 
+    // MARK: - Avatars
+
+    /// Quiet tints that keep primaryText readable.
+    private static let avatarFills = [
+        adaptive(light: 0xFBDDCF, dark: 0x4A2E22), // peach
+        adaptive(light: 0xF8E9B8, dark: 0x453A17), // butter
+        adaptive(light: 0xD9ECCB, dark: 0x28401F), // sage
+        adaptive(light: 0xCBEBE3, dark: 0x1B3F38), // mint
+        adaptive(light: 0xD0E4F8, dark: 0x1D3550), // sky
+        adaptive(light: 0xDEDBF8, dark: 0x2E2D52), // periwinkle
+        adaptive(light: 0xEED9F3, dark: 0x43294C), // lilac
+        adaptive(light: 0xF8D6E3, dark: 0x4A2634)  // pink
+    ]
+
+    static func avatarFill(for name: String) -> Color {
+        avatarFills[avatarFillIndex(for: name)]
+    }
+
+    /// The same name keeps its colour across launches, which
+    /// `hashValue` does not promise.
+    static func avatarFillIndex(for name: String) -> Int {
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let hash = key.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
+        return Int(hash % UInt32(avatarFills.count))
+    }
+
     // MARK: - Brand
 
     static let accent = adaptive(

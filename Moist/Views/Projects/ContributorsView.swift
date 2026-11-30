@@ -152,6 +152,7 @@ struct ContributorsView: View {
     private func person(
         id: UUID,
         name: String,
+        displayName: String?,
         detail: String
     ) -> some View {
 
@@ -159,7 +160,7 @@ struct ContributorsView: View {
             openPostRoute?(.author(id))
         } label: {
             HStack(spacing: RawdeaSpacing.sm) {
-                RawdeaInitialAvatar(name: name)
+                RawdeaInitialAvatar(name: name, colorName: displayName)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name)
                         .font(RawdeaTypography.authorName)
@@ -188,6 +189,7 @@ struct ContributorsView: View {
             person(
                 id: member.userId,
                 name: name,
+                displayName: member.person?.displayName,
                 detail: member.status == .active ? "Contributor" : "Invited"
             )
 
@@ -232,6 +234,7 @@ struct ContributorsView: View {
             person(
                 id: candidate.userId,
                 name: candidate.username,
+                displayName: candidate.displayName,
                 detail: candidate.approvedCount == 1
                     ? "1 approved suggestion"
                     : "\(candidate.approvedCount) approved suggestions"

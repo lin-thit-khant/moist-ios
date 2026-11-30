@@ -23,6 +23,7 @@ struct CreatePostView: View {
     @State private var kind = PostKind.note
     @State private var movesStage = false
     @State private var authorName: String?
+    @State private var authorDisplayName: String?
     @State private var creditedNames: [String] = []
 
     @Environment(\.dynamicTypeSize)
@@ -357,7 +358,7 @@ struct CreatePostView: View {
 
             if !dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: RawdeaSpacing.xs) {
-                    RawdeaInitialAvatar(name: authorName ?? "?")
+                    RawdeaInitialAvatar(name: authorName ?? "?", colorName: authorDisplayName)
                     Capsule()
                         .fill(RawdeaPalette.divider)
                         .frame(width: 2)
@@ -459,9 +460,10 @@ struct CreatePostView: View {
         guard let user = try? await SupabaseManager.client.auth.session.user else {
             return
         }
-        authorName = try? await ProfileService()
+        let profile = try? await ProfileService()
             .fetchProfile(userId: user.id)
-            .username
+        authorName = profile?.username
+        authorDisplayName = profile?.displayname
     }
 
     // MARK: - Project destination

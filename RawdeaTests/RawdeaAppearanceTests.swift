@@ -11,6 +11,18 @@ import XCTest
 
 final class RawdeaAppearanceTests: XCTestCase {
 
+    func testAvatarColorFollowsTheName() {
+
+        let index = RawdeaPalette.avatarFillIndex(for: "Design Reviewer")
+
+        XCTAssertEqual(RawdeaPalette.avatarFillIndex(for: " design reviewer "), index)
+        XCTAssertGreaterThan(
+            Set(["Ana", "Ben", "Cho", "Dee", "Eli", "Fay"]
+                .map(RawdeaPalette.avatarFillIndex(for:))).count,
+            1
+        )
+    }
+
     func testSystemAppearanceUsesDevicePreference() {
 
         XCTAssertNil(

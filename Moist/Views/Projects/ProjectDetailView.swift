@@ -650,6 +650,12 @@ struct ProjectDetailView: View {
         currentCycleEvents.first { $0.toStage == .shipped }?.creditNames ?? []
     }
 
+    /// Credit lines store usernames; the avatar is coloured by display name.
+    private func creditDisplayName(_ username: String) -> String? {
+        if username == ownerProfile?.username { return ownerName }
+        return contributors.first { $0.person?.username == username }?.person?.displayName
+    }
+
     private var shippedByline: some View {
 
         let owner = ownerProfile?.username ?? "the owner"
@@ -662,6 +668,7 @@ struct ProjectDetailView: View {
                 ForEach([owner] + shippedCredit.prefix(5), id: \.self) { name in
                     RawdeaInitialAvatar(
                         name: name,
+                        colorName: creditDisplayName(name),
                         size: RawdeaSpacing.xl,
                         font: RawdeaTypography.caption.weight(.bold)
                     )
@@ -803,6 +810,7 @@ struct ProjectDetailView: View {
             personRow(
                 id: member.userId,
                 name: member.person?.username ?? "Contributor",
+                displayName: member.person?.displayName,
                 detail: "Contributor"
             )
             .timelineListRow()
@@ -837,13 +845,18 @@ struct ProjectDetailView: View {
         }
     }
 
-    private func personRow(id: UUID, name: String, detail: String) -> some View {
+    private func personRow(
+        id: UUID,
+        name: String,
+        displayName: String? = nil,
+        detail: String
+    ) -> some View {
 
         Button {
             openPostRoute?(.author(id))
         } label: {
             HStack(spacing: RawdeaSpacing.sm) {
-                RawdeaInitialAvatar(name: name)
+                RawdeaInitialAvatar(name: name, colorName: displayName)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name)
                         .font(RawdeaTypography.authorName)
