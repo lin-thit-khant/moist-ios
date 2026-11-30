@@ -31,6 +31,9 @@ enum RawdeaTypography {
         weight: .semibold
     )
 
+    /// The small chevron between a person and their Project.
+    static let headerChevron: Font = .system(size: 8, weight: .semibold)
+
     static let authorName: Font = .system(
         .subheadline,
         design: .default,

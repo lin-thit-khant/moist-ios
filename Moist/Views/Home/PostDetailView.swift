@@ -1086,7 +1086,6 @@ struct PostDetailView: View {
         let name = post.project?.name ?? "Project"
         let author = post.author?.username ?? "unknown"
         let date = post.createdAt.formatted(.dateTime.day().month(.abbreviated))
-        let stage = post.project?.stage?.title
 
         return VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
 
@@ -1100,9 +1099,8 @@ struct PostDetailView: View {
                         RawdeaProjectAvatar(name: name)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        let rest = [stage, date].compactMap { $0 }.joined(separator: " · ")
-                        Text("\(author) \(Image(systemName: "arrow.right")) \(Text(name).foregroundStyle(RawdeaPalette.link))  \(Text(rest).font(RawdeaTypography.secondary).foregroundStyle(RawdeaPalette.secondaryText))")
-                            .accessibilityLabel("\(author), \(name), \(rest)")
+                        Text("\(author) \(Text(Image(systemName: "chevron.right")).font(RawdeaTypography.headerChevron).foregroundStyle(RawdeaPalette.secondaryText)) \(Text(name).foregroundStyle(RawdeaPalette.link))  \(Text(date).font(RawdeaTypography.secondary).foregroundStyle(RawdeaPalette.tertiaryText))")
+                            .accessibilityLabel("\(author), \(name), \(date)")
                             .font(RawdeaTypography.authorName)
                             .foregroundStyle(RawdeaPalette.primaryText)
                     }

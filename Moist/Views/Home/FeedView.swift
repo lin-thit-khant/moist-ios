@@ -353,15 +353,16 @@ struct RawdeaStageFeedRow: View {
         .accessibilityHint("Opens Project")
     }
 
-    /// "author → Project  time", wrapping only what doesn't fit.
+    /// "author › Project  time", wrapping only what doesn't fit.
     private var header: some View {
 
         // A username has no spaces, so wrapping splits it.
         let name = Text(row.project.owner?.username ?? "unknown")
             .font(RawdeaTypography.authorName)
             .foregroundStyle(RawdeaPalette.primaryText)
-        let project = Text("\(Image(systemName: "arrow.right")) \(Text(row.project.name).bold().foregroundStyle(RawdeaPalette.link))")
+        let project = Text("\(Text(Image(systemName: "chevron.right")).font(RawdeaTypography.headerChevron)) \(Text(row.project.name).bold().foregroundStyle(RawdeaPalette.link))")
         let age = Text(PostRowView.shortAge(of: row.createdAt, at: .now))
+            .foregroundStyle(RawdeaPalette.tertiaryText)
 
         return RawdeaWrapLayout(spacing: RawdeaSpacing.xxs) {
             name

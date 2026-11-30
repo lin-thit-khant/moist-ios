@@ -414,7 +414,7 @@ struct PostRowView: View {
         .accessibilityHidden(true)
     }
 
-    // "author → Project · Stage  time", wrapping only what doesn't fit.
+    // "author › Project  time", wrapping only what doesn't fit.
     private var threadHeader: some View {
 
         HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
@@ -422,7 +422,6 @@ struct PostRowView: View {
             RawdeaWrapLayout(spacing: RawdeaSpacing.xxs) {
                 authorPart
                 projectPart
-                stagePart
                 agePart
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -451,8 +450,8 @@ struct PostRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
 
                     // Points from the person to their Project.
-                    Image(systemName: "arrow.right")
-                        .font(RawdeaTypography.metadata)
+                    Image(systemName: "chevron.right")
+                        .font(RawdeaTypography.headerChevron)
                         .foregroundStyle(RawdeaPalette.secondaryText)
 
                     Text(project.name)
@@ -467,16 +466,6 @@ struct PostRowView: View {
                 .padding(.vertical, -RawdeaSpacing.xxs)
             }
             .accessibilityLabel("Open Project \(project.name)")
-        }
-    }
-
-    @ViewBuilder
-    private var stagePart: some View {
-
-        if let stage = linkedProject?.stage {
-            Text("· \(stage.title)")
-                .font(RawdeaTypography.secondary)
-                .foregroundStyle(RawdeaPalette.secondaryText)
         }
     }
 
@@ -512,7 +501,7 @@ struct PostRowView: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             Text(Self.shortAge(of: post.createdAt, at: context.date))
                 .font(RawdeaTypography.secondary)
-                .foregroundStyle(RawdeaPalette.secondaryText)
+                .foregroundStyle(RawdeaPalette.tertiaryText)
                 .lineLimit(1)
                 .accessibilityLabel(Self.relativeAge(of: post.createdAt, at: context.date))
         }

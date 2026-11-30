@@ -37,6 +37,14 @@ enum RawdeaPalette {
         increasedDark: 0xD2D7DC
     )
 
+    /// Quieter than secondaryText, for post ages.
+    static let tertiaryText = adaptive(
+        light: 0x8E8E93,
+        dark: 0x636366,
+        increasedLight: 0x6C6C70,
+        increasedDark: 0xAEAEB2
+    )
+
     // MARK: - Avatars
 
     /// Quiet tints that keep primaryText readable.
