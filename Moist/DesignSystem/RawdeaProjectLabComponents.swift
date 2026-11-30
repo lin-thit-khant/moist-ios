@@ -69,7 +69,7 @@ struct RawdeaStageTrack: View {
     var earlyPulse = 0
     /// The Project's posts, to bring the In progress segment to life.
     var livePostCount: Int? = nil
-    /// How a shipped Project's joined line looks now, on its page.
+    /// How a shipped Project's joined line looks now.
     var shipped: ShippedArrival.Frame? = nil
     /// Reduce Motion fades the joined line in.
     var shippedOpacity = 1.0

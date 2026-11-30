@@ -124,6 +124,11 @@ nonisolated struct ShippedArrival {
         /// A shipped Project at rest: one still crimson line.
         static let rest = Frame()
 
+        /// A track that only ever stands still, as on Home.
+        static func resting(for stage: ProjectStage) -> Frame? {
+            stage == .shipped ? .rest : nil
+        }
+
         static let start = Frame(
             shippedFill: 0,
             inProgressFill: 0,

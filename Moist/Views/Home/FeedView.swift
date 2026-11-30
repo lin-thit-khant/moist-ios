@@ -333,7 +333,10 @@ struct RawdeaStageFeedRow: View {
                                 .strokeBorder(RawdeaPalette.primaryText)
                         }
 
-                    RawdeaStageTrack(stage: row.toStage)
+                    RawdeaStageTrack(
+                        stage: row.toStage,
+                        shipped: .resting(for: row.toStage)
+                    )
                         .frame(maxWidth: 260)
                 }
                 .multilineTextAlignment(.leading)

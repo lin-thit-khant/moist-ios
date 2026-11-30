@@ -74,6 +74,13 @@ final class RawdeaShippedArrivalTests: XCTestCase {
         XCTAssertEqual(ShippedArrival.Frame.rest.glow, 0)
     }
 
+    func testOnlyAShippedTrackRestsAsAJoinedLine() {
+        XCTAssertEqual(ShippedArrival.Frame.resting(for: .shipped), .rest)
+        XCTAssertEqual(ShippedArrival.Frame.rest.bridges, [1, 1])
+        XCTAssertNil(ShippedArrival.Frame.resting(for: .early))
+        XCTAssertNil(ShippedArrival.Frame.resting(for: .inProgress))
+    }
+
     func testHapticsAreCappedAndLeaveTheLastLanding() {
         XCTAssertEqual(arrival(0).hapticTimes.count, 0)
         XCTAssertEqual(arrival(1).hapticTimes.count, 0)
