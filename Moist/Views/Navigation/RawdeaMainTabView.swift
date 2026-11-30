@@ -55,8 +55,6 @@ struct RawdeaMainTabView: View {
     @Environment(\.scenePhase)
     private var scenePhase
 
-    @State private var isKeyboardVisible = false
-
     // Each increase returns that tab to its first screen.
     @State private var rootRequests: [RawdeaTab: Int] = [:]
 
@@ -93,8 +91,7 @@ struct RawdeaMainTabView: View {
 
     var body: some View {
 
-        VStack(spacing: 0) {
-
+        // The system tab bar: Liquid Glass on iOS 26 and later.
         TabView(selection: tabSelection) {
 
             // HOME
@@ -112,7 +109,8 @@ struct RawdeaMainTabView: View {
                     onExplore: { selectedTab = .explore }
                 )
             }
-            .toolbar(.hidden, for: .tabBar)
+            .tint(RawdeaPalette.primaryText)
+            .tabItem { Label("Home", systemImage: "house") }
             .tag(RawdeaTab.home)
 
             // EXPLORE
@@ -121,7 +119,8 @@ struct RawdeaMainTabView: View {
 
                 DiscoveryView()
             }
-            .toolbar(.hidden, for: .tabBar)
+            .tint(RawdeaPalette.primaryText)
+            .tabItem { Label("Explore", systemImage: "magnifyingglass") }
             .tag(RawdeaTab.explore)
 
             // CREATE ACTION
@@ -133,7 +132,7 @@ struct RawdeaMainTabView: View {
             // It must not become selected.
 
             Color.clear
-                .toolbar(.hidden, for: .tabBar)
+                .tabItem { Label("Create", systemImage: "plus") }
                 .tag(RawdeaTab.create)
 
             // ACTIVITY
@@ -144,7 +143,9 @@ struct RawdeaMainTabView: View {
                     viewModel: notificationsViewModel
                 )
             }
-            .toolbar(.hidden, for: .tabBar)
+            .tint(RawdeaPalette.primaryText)
+            .tabItem { Label("Activity", systemImage: "bell") }
+            .badge(notificationsViewModel.unreadCount)
             .tag(RawdeaTab.activity)
             
             // PROFILE
@@ -155,31 +156,11 @@ struct RawdeaMainTabView: View {
                     isSelected: selectedTab == .profile
                 )
             }
-            .toolbar(.hidden, for: .tabBar)
+            .tint(RawdeaPalette.primaryText)
+            .tabItem { Label("Profile", systemImage: "person") }
             .tag(RawdeaTab.profile)
-
         }
-
-            // The keyboard takes the bar's place while typing.
-            if !isKeyboardVisible {
-                RawdeaTabBar(
-                    selection: tabSelection,
-                    selected: selectedTab,
-                    unreadCount: notificationsViewModel.unreadCount
-                )
-            }
-        }
-        .background(RawdeaPalette.canvas.ignoresSafeArea())
-        .onReceive(NotificationCenter.default.publisher(
-            for: UIResponder.keyboardWillShowNotification
-        )) { _ in
-            isKeyboardVisible = true
-        }
-        .onReceive(NotificationCenter.default.publisher(
-            for: UIResponder.keyboardWillHideNotification
-        )) { _ in
-            isKeyboardVisible = false
-        }
+        .tint(RawdeaPalette.accent)
         .environmentObject(authViewModel)
         .environment(\.rawdeaOpenExplore, { selectedTab = .explore })
         .environment(\.rawdeaCreatePost, { composeRequest = ComposeRequest(project: nil) })
