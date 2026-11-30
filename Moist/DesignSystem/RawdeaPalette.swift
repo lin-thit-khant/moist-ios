@@ -151,6 +151,11 @@ enum RawdeaPalette {
         increasedDark: 0xCFCFD4
     )
 
+    // MARK: - Links
+
+    /// A Project name that opens the Project.
+    static let link = Color(uiColor: .link)
+
     // MARK: - Semantic status
 
     // Status colors remain distinct from branding.

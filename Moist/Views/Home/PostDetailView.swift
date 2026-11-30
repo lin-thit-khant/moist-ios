@@ -1100,12 +1100,11 @@ struct PostDetailView: View {
                         RawdeaProjectAvatar(name: name)
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(author)
+                        let rest = [stage, date].compactMap { $0 }.joined(separator: " · ")
+                        Text("\(author) \(Image(systemName: "arrow.right")) \(Text(name).foregroundStyle(RawdeaPalette.link))  \(Text(rest).font(RawdeaTypography.secondary).foregroundStyle(RawdeaPalette.secondaryText))")
+                            .accessibilityLabel("\(author), \(name), \(rest)")
                             .font(RawdeaTypography.authorName)
                             .foregroundStyle(RawdeaPalette.primaryText)
-                        Text([name, stage, date].compactMap { $0 }.joined(separator: " · "))
-                            .font(RawdeaTypography.secondary)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

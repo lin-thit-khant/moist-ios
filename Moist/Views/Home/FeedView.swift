@@ -353,28 +353,23 @@ struct RawdeaStageFeedRow: View {
         .accessibilityHint("Opens Project")
     }
 
-    /// "author  Project  time". Large text gives the username its
-    /// own line, because it has no spaces and wrapping splits it.
-    @ViewBuilder
+    /// "author → Project  time", wrapping only what doesn't fit.
     private var header: some View {
 
-        let owner = row.project.owner?.username ?? "unknown"
-        let name = Text(owner)
+        // A username has no spaces, so wrapping splits it.
+        let name = Text(row.project.owner?.username ?? "unknown")
             .font(RawdeaTypography.authorName)
             .foregroundStyle(RawdeaPalette.primaryText)
-        let age = PostRowView.shortAge(of: row.createdAt, at: .now)
+        let project = Text("\(Image(systemName: "arrow.right")) \(Text(row.project.name).bold().foregroundStyle(RawdeaPalette.link))")
+        let age = Text(PostRowView.shortAge(of: row.createdAt, at: .now))
 
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: 0) {
-                name
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .minimumScaleFactor(0.7)
-                Text(row.project.name)
-                Text(age)
-            }
-        } else {
-            Text("\(name)  \(row.project.name)  \(age)")
+        return RawdeaWrapLayout(spacing: RawdeaSpacing.xxs) {
+            name
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 0.7 : 1)
+            project
+            age
         }
     }
 }

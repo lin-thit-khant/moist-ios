@@ -414,33 +414,16 @@ struct PostRowView: View {
         .accessibilityHidden(true)
     }
 
-    // "author  Project · Stage  time" on one line where it fits.
+    // "author → Project · Stage  time", wrapping only what doesn't fit.
     private var threadHeader: some View {
 
         HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
 
-            // Narrow rows put the Project under the person.
-            ViewThatFits(in: .horizontal) {
-
-                HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
-                    authorPart
-                    projectPart
-                    agePart
-                }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    authorPart
-                    HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
-                        projectPart
-                        agePart
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 0) {
-                    authorPart
-                    projectPart
-                    agePart
-                }
+            RawdeaWrapLayout(spacing: RawdeaSpacing.xxs) {
+                authorPart
+                projectPart
+                stagePart
+                agePart
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -465,31 +448,35 @@ struct PostRowView: View {
 
             } label: {
 
-                // Large text puts the stage under the name.
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs))
+                HStack(alignment: .firstTextBaseline, spacing: RawdeaSpacing.xxs) {
 
-                layout {
-
-                    Text(project.name)
-                        .font(RawdeaTypography.secondary)
+                    // Points from the person to their Project.
+                    Image(systemName: "arrow.right")
+                        .font(RawdeaTypography.metadata)
                         .foregroundStyle(RawdeaPalette.secondaryText)
 
-                    if let stage = project.stage {
-                        Text(dynamicTypeSize.isAccessibilitySize ? stage.title : "· \(stage.title)")
-                            .font(RawdeaTypography.secondary)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
-                    }
+                    Text(project.name)
+                        .font(RawdeaTypography.secondary.weight(.bold))
+                        .foregroundStyle(RawdeaPalette.link)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .multilineTextAlignment(.leading)
                 }
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                .multilineTextAlignment(.leading)
                 // The avatar is the full-size way in.
                 .padding(.vertical, RawdeaSpacing.xxs)
                 .contentShape(Rectangle())
                 .padding(.vertical, -RawdeaSpacing.xxs)
             }
             .accessibilityLabel("Open Project \(project.name)")
+        }
+    }
+
+    @ViewBuilder
+    private var stagePart: some View {
+
+        if let stage = linkedProject?.stage {
+            Text("· \(stage.title)")
+                .font(RawdeaTypography.secondary)
+                .foregroundStyle(RawdeaPalette.secondaryText)
         }
     }
 

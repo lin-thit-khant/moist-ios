@@ -249,6 +249,7 @@ struct RawdeaChip: View {
 // MARK: - Wrapping
 
 /// Lays views in rows, starting a new row when one is full.
+/// Views in a row share a text baseline.
 struct RawdeaWrapLayout: Layout {
 
     let spacing: CGFloat
@@ -280,20 +281,46 @@ struct RawdeaWrapLayout: Layout {
         }
     }
 
-    private func frames(in width: CGFloat, subviews: Subviews) -> [CGRect] {
-        var origin = CGPoint.zero
-        var rowHeight: CGFloat = 0
+    /// Lets a wrapped line sit on the same baseline as its neighbours.
+    func explicitAlignment(
+        of guide: VerticalAlignment,
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout ()
+    ) -> CGFloat? {
+        guard guide == .firstTextBaseline,
+              let first = subviews.first,
+              let frame = frames(in: bounds.width, subviews: subviews).first
+        else { return nil }
+        return frame.minY + first.dimensions(in: ProposedViewSize(frame.size))[guide]
+    }
 
-        return subviews.map { subview in
-            let size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if origin.x > 0, origin.x + size.width > width {
-                origin = CGPoint(x: 0, y: origin.y + rowHeight)
-                rowHeight = 0
+    private func frames(in width: CGFloat, subviews: Subviews) -> [CGRect] {
+        var rows: [[(size: CGSize, x: CGFloat, baseline: CGFloat)]] = []
+        var x: CGFloat = 0
+
+        for subview in subviews {
+            let proposal = ProposedViewSize(width: width, height: nil)
+            let size = subview.sizeThatFits(proposal)
+            // Half a point of slack absorbs rounding in the width.
+            if rows.isEmpty || (x > 0 && x + size.width > width + 0.5) {
+                rows.append([])
+                x = 0
             }
-            let frame = CGRect(origin: origin, size: size)
-            origin.x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            return frame
+            let baseline = subview.dimensions(in: proposal)[VerticalAlignment.firstTextBaseline]
+            rows[rows.count - 1].append((size, x, baseline))
+            x += size.width + spacing
+        }
+
+        var y: CGFloat = 0
+        return rows.flatMap { row in
+            let baseline = row.map(\.baseline).max() ?? 0
+            let frames = row.map {
+                CGRect(origin: CGPoint(x: $0.x, y: y + baseline - $0.baseline), size: $0.size)
+            }
+            y = frames.map(\.maxY).max() ?? y
+            return frames
         }
     }
 }
