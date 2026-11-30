@@ -2,8 +2,8 @@
 
 Last updated: 2026-11-30. Verify with git before starting work. Keep this file under 60 lines.
 ## Repository
-- Branch: feature/rawdea-migration. Graphify ignored 57e4c03; tool rules: AGENTS.md, Tools.
-- Lin approved pushing after every batch (2026-11-26). No force-push. Never commit .cursor/. Latest confirmed pushed commit: b5206c7; earlier code 39d8f8b (Maestro runner). Local review data: seed_project_lab.sql.
+- Branch: main (merged feature branches deleted 2026-11-30). Graphify ignored 57e4c03; tool rules: AGENTS.md, Tools.
+- Lin approved pushing after every batch (2026-11-26). No force-push. Never commit .cursor/. Latest confirmed pushed commit: 780b945; earlier code 39d8f8b (Maestro runner). Local review data: seed_project_lab.sql.
 ## Done (verification gaps are under Unverified)
 - Milestones 1-14. UI/UX batches 1-10 48884a4 to 72f9b3f; Direction C 0-7 4674049 to 61c0559. Accessibility 421046a, icon 68ea27b, loader 5580fdd, pull to refresh 4ba8677, Home reader c5a645f, auth 607dbd3.
 - Project Lab data 0b95f6c (hosted database not migrated; older builds cannot unfollow Projects; local Supabase tests need TEST_RUNNER_RAWDEA_LOCAL_SERVICE_KEY, else skip), UI fbc14b9, Following switch 2a04467, part 2 debee19.
@@ -17,12 +17,12 @@ Last updated: 2026-11-30. Verify with git before starting work. Keep this file u
   approved suggesters (up to 5); stage credit; cycles. 97 XCTest passed, 1 skipped; SQL collaborators and hold_for_review passed.
   Apply migrations 20261128130000 to 170000 with the app (local: `supabase migration up --local`; hosted untouched).
 - Home Shipped rows 2995e5d: joined line; 97 XCTest, 1 skipped; Light/Dark, default/largest, Contrast (default size).
-- Device testing b5206c7: Info-Local.plist (keep in sync with Info.plist); LAN IP in Local.xcconfig, see its example.
+- Device testing b5206c7: Info-Local.plist (keep in sync with Info.plist); LAN IP in Local.xcconfig, see its example. Native glass tab bar 780b945 replaces the floating pill; XCTest passed; iPhone 17 simulator checked.
 ## Standing decisions
 - 1:1 with prototype Gkq2TXsyMs7N37rMVunFHx (2026-11-27): show counts; system font; darker grey; keep the Following
   switch; no Apple sign-in, Share links or Terms link until real.
 - Project timeline posts have no visible buttons (option A); actions on long-press.
-- Content loading: RawdeaLoadingIndicator (logo cell); buttons keep the native spinner. No skeletons or shimmer. No repost. No AI attribution. Google sign-in parked (2026-11-27). No Welcome sign-in stubs or growing dot.
+- Content loading: RawdeaLoadingIndicator (logo cell); buttons keep the native spinner. No skeletons or shimmer. No repost. No AI attribution. Google sign-in parked (2026-11-27). No Welcome sign-in stubs or growing dot. 2026-11-30: system tab bar. Check UI in light at default text only (no Dark or largest text); send Lin no screenshots.
 - Hold for review (2026-11-28), posts only: blocked, then new-account limit (3 an hour, under 7 days), then held
   (insult pattern, 2+ links, new-account link). Held edits are refused.
 ## Next (implementation needs Lin's approval)
@@ -31,7 +31,7 @@ Last updated: 2026-11-30. Verify with git before starting work. Keep this file u
 - Release blockers (Lin sets them last): contact email, support, privacy and Terms URLs empty; hosted moderator row
   needs an admin; hosted needs migrations 20261128120000 to 170000 (old builds show raw errors). Terms tick is app-only, not recorded on the server.
 ## Unverified (device and VoiceOver: unchecked everywhere)
-- Device testing: signed build and LAN sign-in from the Mac only; not run on an iPhone. XCTest not run for b5206c7.
+- Device testing: signed build and LAN sign-in from the Mac only; not run on an iPhone. XCTest not run for b5206c7. Tab bar: VoiceOver, real device, below iOS 26. Unread badge is system red (accent override did not apply).
 - Collaborators: no hand tap-through or VoiceOver; screens not re-captured after merge; Following tab, Project picker uncaptured.
 - Prototype parity: largest text in light, Following stage rows. 1:1 part 1: People and About tabs, description
   editing, long-press post actions.

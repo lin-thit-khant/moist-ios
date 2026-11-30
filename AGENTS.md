@@ -1,7 +1,7 @@
 # Rawdea
 
 Calm, reading-first, project-centered social app. SwiftUI + Supabase.
-Branch: feature/rawdea-migration. Project Rawdea.xcodeproj, scheme Rawdea, config Local.
+Branch: main. Project Rawdea.xcodeproj, scheme Rawdea, config Local.
 The Moist folder name is historical. Do not rename it.
 
 ## Start
