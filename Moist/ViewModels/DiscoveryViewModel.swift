@@ -15,7 +15,7 @@ final class DiscoveryViewModel: ObservableObject {
     // MARK: - Search Results
 
     @Published private(set) var people: [Profile] = []
-    @Published private(set) var projects: [Project] = []
+    @Published private(set) var projects: [ListedProject] = []
     @Published private(set) var posts: [Post] = []
 
     // MARK: - Active Search
@@ -39,7 +39,9 @@ final class DiscoveryViewModel: ObservableObject {
 
     // MARK: - Internal State
 
-    private let service: DiscoveryService
+    private let service: DiscoverySearching
+
+    static let searchFailure = "Check your connection and try again."
 
     private let pageSize = 20
     private var nextOffset = 0
@@ -50,7 +52,7 @@ final class DiscoveryViewModel: ObservableObject {
     private var requestID = UUID()
 
     init(
-        service: DiscoveryService = DiscoveryService()
+        service: DiscoverySearching = DiscoveryService()
     ) {
         self.service = service
     }
@@ -148,7 +150,7 @@ final class DiscoveryViewModel: ObservableObject {
                 return
             }
 
-            errorMessage = error.localizedDescription
+            errorMessage = Self.searchFailure
             hasSearched = true
         }
     }
@@ -200,7 +202,7 @@ final class DiscoveryViewModel: ObservableObject {
             }
 
             paginationErrorMessage =
-                error.localizedDescription
+                "Couldn't load more results. Check your connection."
         }
     }
 

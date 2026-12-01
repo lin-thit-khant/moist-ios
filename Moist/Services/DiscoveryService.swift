@@ -18,17 +18,57 @@ struct DiscoveryPage<Item> {
     let hasMore: Bool
 }
 
-/// A Project on Explore with its newest post.
-struct ActiveProject: Identifiable {
+/// A Project in Explore with its newest visible post, if any.
+struct ListedProject: Identifiable, Decodable {
+
+    struct Update: Decodable {
+        let content: String
+        let createdAt: Date
+
+        enum CodingKeys: String, CodingKey {
+            case content
+            case createdAt = "created_at"
+        }
+    }
+
     let project: Project
-    let latest: Post
+    let latest: Update?
 
     var id: UUID { project.id }
+
+    private enum CodingKeys: String, CodingKey {
+        case latest
+    }
+
+    init(project: Project, latest: Update? = nil) {
+        self.project = project
+        self.latest = latest
+    }
+
+    init(from decoder: Decoder) throws {
+        project = try Project(from: decoder)
+        latest = try decoder.container(keyedBy: CodingKeys.self)
+            .decode([Update].self, forKey: .latest)
+            .first
+    }
+}
+
+/// What search needs from the backend.
+protocol DiscoverySearching {
+    func searchPeople(term: String, offset: Int, limit: Int) async throws -> DiscoveryPage<Profile>
+    func searchProjects(term: String, offset: Int, limit: Int) async throws -> DiscoveryPage<ListedProject>
+    func searchPosts(term: String, offset: Int, limit: Int) async throws -> DiscoveryPage<Post>
+}
+
+/// What Explore shows before a search.
+protocol ExploreHomeLoading {
+    func fetchWaitingPosts(limit: Int) async throws -> [Post]
+    func fetchActiveProjects(stage: ProjectStage?, limit: Int) async throws -> [ListedProject]
 }
 
 // MARK: - Service
 
-struct DiscoveryService {
+struct DiscoveryService: DiscoverySearching, ExploreHomeLoading {
 
     private let client: SupabaseClient
     private let postService: PostService
@@ -42,90 +82,68 @@ struct DiscoveryService {
 
     // MARK: - Explore
 
-    /// Posts from visible Projects, newest first. Posts policies
-    /// already leave out blocked and removed content. The inner
-    /// join lets the query filter by the Project.
-    private static let visiblePostSelection = PostService.selection
-        .replacingOccurrences(
-            of: "posts_project_owner_fk(",
-            with: "posts_project_owner_fk!inner("
-        )
+    func fetchWaitingPosts(
+        limit: Int = 5
+    ) async throws -> [Post] {
 
-    // shortcut: looks at the newest 100 posts. Replace with a
-    // database function when one busy Project can fill them.
-    func fetchActiveProjects(
-        stage: ProjectStage?,
-        limit: Int = 10
-    ) async throws -> [ActiveProject] {
-
-        var query = client
-            .from("posts")
-            .select("""
-                *,
-                project: projects!posts_project_owner_fk!inner(id, name)
-                """)
-            .eq("is_hidden", value: false)
-            .eq("project.is_hidden", value: false)
-            .eq("project.is_archived", value: false)
-            .eq("project.is_default", value: false)
-
-        if let stage {
-            query = query.eq("project.stage", value: stage.rawValue)
-        }
-
-        let posts: [Post] = try await query
-            .order("created_at", ascending: false)
-            .limit(100)
+        let records: [DiscoveryIDRecord] = try await client
+            .rpc(
+                "rawdea_posts_waiting_for_reply",
+                params: ["page_size": limit]
+            )
             .execute()
             .value
 
-        var seen = Set<UUID>()
-        let latest = posts.filter { post in
-            post.projectId.map { seen.insert($0).inserted } ?? false
-        }
-        .prefix(limit)
+        let ids = records.map(\.id)
+        let posts = try await postService.fetchPosts(postIds: ids)
+        let byID = Dictionary(uniqueKeysWithValues: posts.map { ($0.id, $0) })
 
-        guard !latest.isEmpty else { return [] }
+        return ids.compactMap { byID[$0] }
+    }
 
-        let projects: [Project] = try await client
+    func fetchActiveProjects(
+        stage: ProjectStage?,
+        limit: Int = 10
+    ) async throws -> [ListedProject] {
+
+        let records: [DiscoveryIDRecord] = try await client
+            .rpc(
+                "rawdea_active_projects",
+                params: ActiveProjectParameters(
+                    stageFilter: stage?.rawValue,
+                    pageSize: limit
+                )
+            )
+            .execute()
+            .value
+
+        return try await fetchListedProjects(ids: records.map(\.id))
+    }
+
+    /// Projects in the given order, each with its newest visible
+    /// post, in one request.
+    private func fetchListedProjects(
+        ids: [UUID]
+    ) async throws -> [ListedProject] {
+
+        guard !ids.isEmpty else { return [] }
+
+        let projects: [ListedProject] = try await client
             .from("projects")
-            .select()
-            .in("id", values: latest.compactMap { $0.projectId?.uuidString })
+            .select("*, latest: posts!posts_project_owner_fk(content, created_at)")
+            .in("id", values: ids.map(\.uuidString))
+            .eq("is_hidden", value: false)
+            .eq("is_archived", value: false)
+            .eq("latest.is_hidden", value: false)
+            .eq("latest.owner_hidden", value: false)
+            .order("created_at", ascending: false, referencedTable: "latest")
+            .limit(1, referencedTable: "latest")
             .execute()
             .value
 
         let byID = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
 
-        return latest.compactMap { post in
-            post.projectId
-                .flatMap { byID[$0] }
-                .map { ActiveProject(project: $0, latest: post) }
-        }
-    }
-
-    func fetchOpenQuestions(
-        stage: ProjectStage? = nil,
-        limit: Int = 10
-    ) async throws -> [Post] {
-
-        var query = client
-            .from("posts")
-            .select(Self.visiblePostSelection)
-            .eq("kind", value: PostKind.question.rawValue)
-            .is("best_reply_id", value: nil)
-            .eq("is_hidden", value: false)
-            .eq("project.is_hidden", value: false)
-            .eq("project.is_archived", value: false)
-
-        if let stage {
-            query = query.eq("project.stage", value: stage.rawValue)
-        }
-
-        return try await query
-            .order("created_at", ascending: false)
-            .limit(limit)
-            .execute()
-            .value
+        return ids.compactMap { byID[$0] }
     }
 
     // MARK: - Search People
@@ -186,7 +204,7 @@ struct DiscoveryService {
         term: String,
         offset: Int,
         limit: Int = 20
-    ) async throws -> DiscoveryPage<Project> {
+    ) async throws -> DiscoveryPage<ListedProject> {
 
         let page = try await fetchIDs(
             function: "rawdea_search_projects",
@@ -203,32 +221,12 @@ struct DiscoveryService {
             )
         }
 
-        let projects: [Project] = try await client
-            .from("projects")
-            .select()
-            .in(
-                "id",
-                values: page.ids.map(\.uuidString)
-            )
-            .eq("is_hidden", value: false)
-            .eq("is_archived", value: false)
-            .execute()
-            .value
+        let projects = try await fetchListedProjects(ids: page.ids)
 
         try Task.checkCancellation()
 
-        let byID = Dictionary(
-            uniqueKeysWithValues: projects.map {
-                ($0.id, $0)
-            }
-        )
-
-        let ordered = page.ids.compactMap {
-            byID[$0]
-        }
-
         return DiscoveryPage(
-            items: ordered,
+            items: projects,
             consumedCount: page.ids.count,
             hasMore: page.hasMore
         )
@@ -330,6 +328,17 @@ private struct DiscoveryIDRecord: Decodable {
 private struct DiscoveryIDPage {
     let ids: [UUID]
     let hasMore: Bool
+}
+
+private struct ActiveProjectParameters: Encodable {
+
+    let stageFilter: String?
+    let pageSize: Int
+
+    enum CodingKeys: String, CodingKey {
+        case stageFilter = "stage_filter"
+        case pageSize = "page_size"
+    }
 }
 
 private struct DiscoverySearchParameters: Encodable {
