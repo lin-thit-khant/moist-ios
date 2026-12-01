@@ -274,7 +274,7 @@ final class RawdeaProjectLabDataTests: XCTestCase {
 
     // MARK: - Best Reply
 
-    func testOnlyQuestionAuthorChoosesBestReply() async throws {
+    func testOnlyPostAuthorChoosesBestReply() async throws {
 
         let author = try await makeUser()
         let replier = try await makeUser()
@@ -296,16 +296,23 @@ final class RawdeaProjectLabDataTests: XCTestCase {
                 postId: question.id, commentId: reply.id
             )
         }
-        await assertThrows("A note has no best reply") {
-            try await author.posts.setBestReply(
+        await assertThrows("Only the author marks a note's reply") {
+            try await replier.posts.setBestReply(
                 postId: note.id, commentId: noteReply.id
             )
         }
-        await assertThrows("The reply must belong to the question") {
+        await assertThrows("The reply must belong to the post") {
             try await author.posts.setBestReply(
                 postId: question.id, commentId: noteReply.id
             )
         }
+
+        // Any post's author can mark a reply, not only on a Question.
+        try await author.posts.setBestReply(
+            postId: note.id, commentId: noteReply.id
+        )
+        let markedNote = try await author.posts.fetchPost(postId: note.id)
+        XCTAssertEqual(markedNote?.bestReplyId, noteReply.id)
 
         func bestReply() async throws -> UUID? {
             try await author.posts.fetchPost(postId: question.id)?.bestReplyId
@@ -914,6 +921,148 @@ final class RawdeaProjectLabDataTests: XCTestCase {
         try await owner.activity.savePreferences(preferences)
         let saved = try await owner.activity.fetchPreferences()
         XCTAssertEqual(saved, preferences)
+    }
+
+    // MARK: - Replies
+
+    func testReplyStaysOneLevelDeepOnItsOwnPost() async throws {
+
+        let author = try await makeUser()
+        let replier = try await makeUser()
+
+        let post = try await author.posts.createPost(content: "Shipped it")
+        let other = try await author.posts.createPost(content: "Another")
+
+        let top = try await replier.engagement.addComment(
+            postId: post.id, content: "Nice"
+        )
+        let elsewhere = try await replier.engagement.addComment(
+            postId: other.id, content: "Over here"
+        )
+        let child = try await author.engagement.addComment(
+            postId: post.id, content: "Thanks", parentCommentId: top.id
+        )
+        XCTAssertEqual(child.parentCommentId, top.id)
+
+        await assertThrows("No reply to a reply") {
+            _ = try await replier.engagement.addComment(
+                postId: post.id, content: "Deeper", parentCommentId: child.id
+            )
+        }
+        await assertThrows("The comment must be on the same post") {
+            _ = try await replier.engagement.addComment(
+                postId: post.id, content: "Crossed",
+                parentCommentId: elsewhere.id
+            )
+        }
+        await assertThrows("A reply cannot be moved afterwards") {
+            try await author.client.from("post_comments")
+                .update(["parent_comment_id": elsewhere.id.uuidString])
+                .eq("id", value: child.id)
+                .execute()
+        }
+        await assertThrows("Nobody replies as someone else") {
+            try await replier.client.from("post_comments")
+                .insert([
+                    "post_id": post.id.uuidString,
+                    "user_id": author.id.uuidString,
+                    "content": "Forged",
+                    "parent_comment_id": top.id.uuidString
+                ])
+                .execute()
+        }
+
+        // Deleting the comment keeps the other person's reply.
+        try await replier.engagement.deleteComment(commentId: top.id)
+        let page = try await author.engagement
+            .fetchCommentsPage(postId: post.id, before: nil)
+        XCTAssertEqual(page.items.map(\.id), [child.id])
+        XCTAssertNil(page.items.first?.parentCommentId)
+    }
+
+    func testBlockedCommentCannotBeRepliedTo() async throws {
+
+        let author = try await makeUser()
+        let first = try await makeUser()
+        let second = try await makeUser()
+
+        let post = try await author.posts.createPost(content: "Open to all")
+        let top = try await first.engagement.addComment(
+            postId: post.id, content: "Mine"
+        )
+
+        try await first.blocks.blockUser(userId: second.id)
+
+        await assertThrows("A hidden comment cannot be replied to") {
+            _ = try await second.engagement.addComment(
+                postId: post.id, content: "Hello", parentCommentId: top.id
+            )
+        }
+    }
+
+    func testOlderParentComesWithItsNewReply() async throws {
+
+        let author = try await makeUser()
+        let post = try await author.posts.createPost(content: "Busy post")
+
+        let top = try await author.engagement.addComment(
+            postId: post.id, content: "Oldest"
+        )
+        // 20 newer rows push the comment off the first page.
+        for index in 1...19 {
+            _ = try await author.engagement.addComment(
+                postId: post.id, content: "Filler \(index)"
+            )
+        }
+        _ = try await author.engagement.addComment(
+            postId: post.id, content: "Late reply", parentCommentId: top.id
+        )
+
+        let first = try await author.engagement
+            .fetchCommentsPage(postId: post.id, before: nil)
+        XCTAssertTrue(first.items.contains { $0.id == top.id })
+        XCTAssertTrue(first.hasMore)
+
+        let rest = try await author.engagement
+            .fetchCommentsPage(postId: post.id, before: first.nextCursor)
+        XCTAssertEqual(rest.items.map(\.id), [top.id])
+    }
+
+    func testAuthorMarksOneHelpfulReplyOnAnyPost() async throws {
+
+        let author = try await makeUser()
+        let replier = try await makeUser()
+
+        let note = try await author.posts.createPost(content: "A note")
+        let reply = try await replier.engagement.addComment(
+            postId: note.id, content: "Try this"
+        )
+
+        await assertThrows("A replier cannot mark their own reply") {
+            try await replier.posts.setBestReply(
+                postId: note.id, commentId: reply.id
+            )
+        }
+
+        try await author.posts.setBestReply(
+            postId: note.id, commentId: reply.id
+        )
+        var fetched = try await author.posts.fetchPost(postId: note.id)
+        XCTAssertEqual(fetched?.bestReplyId, reply.id)
+
+        let activity = try await replier.activity.fetchNotifications()
+        XCTAssertEqual(
+            activity.first { $0.kind == .bestAnswer }?.action,
+            "marked your reply helpful"
+        )
+
+        // A new kind of post starts without a mark.
+        try await author.client.from("posts")
+            .update(["kind": "question"])
+            .eq("id", value: note.id)
+            .execute()
+        fetched = try await author.posts.fetchPost(postId: note.id)
+        XCTAssertNil(fetched?.bestReplyId)
     }
 
     // MARK: - Fixtures

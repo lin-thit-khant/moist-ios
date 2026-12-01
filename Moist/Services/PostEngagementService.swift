@@ -60,6 +60,7 @@ struct PostEngagementService {
         user_id,
         content,
         created_at,
+        parent_comment_id,
         author:profiles!post_comments_user_id_fkey(
             id,
             display_name,
@@ -216,8 +217,29 @@ struct PostEngagementService {
             commentsByID[$0.id]
         }
 
+        // 4. A reply is newer than its comment, so the comment
+        // may sit on a later page. Fetch it now; the cursor
+        // does not move.
+
+        let missing = Set(orderedComments.compactMap(\.parentCommentId))
+            .subtracting(commentsByID.keys)
+
+        var parents: [PostComment] = []
+
+        if !missing.isEmpty {
+            parents = try await client
+                .from("post_comments")
+                .select(commentSelection)
+                .eq("post_id", value: postId)
+                .in("id", values: missing.map(\.uuidString))
+                .execute()
+                .value
+
+            try Task.checkCancellation()
+        }
+
         return RawdeaPage(
-            items: orderedComments,
+            items: orderedComments + parents,
             nextCursor: selectedRecords.last?.cursor,
             hasMore: records.count > pageSize
         )
@@ -305,7 +327,8 @@ struct PostEngagementService {
 
     func addComment(
         postId: UUID,
-        content: String
+        content: String,
+        parentCommentId: UUID? = nil
     ) async throws -> PostComment {
 
         let user = try await client.auth.session.user
@@ -315,7 +338,8 @@ struct PostEngagementService {
         let payload = NewPostComment(
             postId: postId,
             userId: user.id,
-            content: cleaned
+            content: cleaned,
+            parentCommentId: parentCommentId
         )
 
         return try await client
@@ -424,11 +448,13 @@ private struct NewPostComment: Encodable {
     let postId: UUID
     let userId: UUID
     let content: String
+    let parentCommentId: UUID?
 
     enum CodingKeys: String, CodingKey {
         case postId = "post_id"
         case userId = "user_id"
         case content
+        case parentCommentId = "parent_comment_id"
     }
 }
 

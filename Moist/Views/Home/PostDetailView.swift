@@ -20,6 +20,7 @@ struct PostDetailView: View {
         PostBookmarkViewModel()
 
     @State private var commentDraft = ""
+    @State private var replyTarget: PostComment?
     @State private var viewerName: String?
     @State private var viewerDisplayName: String?
     @State private var viewerAvatarUrl: String?
@@ -102,11 +103,9 @@ struct PostDetailView: View {
                             spacing: 0
                         ) {
 
-                            if post.kind != .question {
-                                commentComposer(
-                                    scrollProxy: proxy
-                                )
-                            }
+                            commentComposer(
+                                scrollProxy: proxy
+                            )
                         }
                 }
 
@@ -345,6 +344,11 @@ struct PostDetailView: View {
                     await viewModel.deleteComment(
                         commentId: commentId
                     )
+
+                    if replyTarget?.id == commentId ||
+                        replyTarget?.parentCommentId == commentId {
+                        replyTarget = nil
+                    }
                 }
             }
 
@@ -370,14 +374,6 @@ struct PostDetailView: View {
                 if post.kind == .question {
 
                     questionHeader(post)
-
-                    questionStatus(post)
-                        .padding(.horizontal, RawdeaSpacing.feedInset)
-                        .padding(.bottom, RawdeaSpacing.sm)
-
-                    Divider()
-                        .overlay(RawdeaPalette.divider)
-                        .padding(.horizontal, RawdeaSpacing.md)
 
                 } else {
 
@@ -424,10 +420,6 @@ struct PostDetailView: View {
                 Divider()
                     .overlay(RawdeaPalette.divider)
                     .padding(.horizontal, RawdeaSpacing.md)
-
-                if post.kind == .question {
-                    commentComposer(scrollProxy: scrollProxy)
-                }
             }
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
@@ -446,22 +438,29 @@ struct PostDetailView: View {
 
             if viewModel.comments.isEmpty {
 
-                Text(post.kind == .question
-                     ? "No answers yet."
-                     : "No comments yet. Start the discussion.")
-                    .font(RawdeaTypography.secondary)
-                    .foregroundStyle(
-                        RawdeaPalette.secondaryText
-                    )
-                    .padding(.vertical, RawdeaSpacing.md)
+                emptyReplies(post)
                     .listRowSeparator(.hidden)
                     .listRowBackground(RawdeaPalette.canvas)
 
             } else {
 
-                ForEach(viewModel.orderedComments) { comment in
+                let ordered = viewModel.orderedComments
+                // The comment after each one, for the thread line.
+                let following = Dictionary(
+                    uniqueKeysWithValues: zip(
+                        ordered.map(\.id), ordered.dropFirst()
+                    )
+                )
+                let loaded = Set(ordered.map(\.id))
 
-                    commentRow(comment)
+                ForEach(ordered) { comment in
+
+                    commentRow(
+                        comment,
+                        next: following[comment.id],
+                        isReply: comment.parentCommentId
+                            .map(loaded.contains) ?? false
+                    )
                         .id(comment.id)
                         .listRowInsets(
                             EdgeInsets(
@@ -758,6 +757,20 @@ struct PostDetailView: View {
                 RawdeaInlineError(message: error)
             }
 
+            // The reply row takes the ask's place.
+            if let post = viewModel.post, post.kind == .question,
+               replyTarget == nil {
+                askCard(post)
+            }
+
+            if let target = replyTarget {
+                replyingRow(target)
+            }
+
+            if commentDraft.isEmpty {
+                starterChips
+            }
+
             HStack(
                 alignment: .bottom,
                 spacing: RawdeaSpacing.xs
@@ -774,9 +787,7 @@ struct PostDetailView: View {
                 }
 
                 TextField(
-                    viewModel.post?.kind == .question
-                        ? "Add an answer..."
-                        : "Write a comment...",
+                    composerPrompt,
                     text: $commentDraft,
                     axis: .vertical
                 )
@@ -793,7 +804,7 @@ struct PostDetailView: View {
                 .padding(.vertical, RawdeaSpacing.xs)
                 .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
                 .background(
-                    isQuestion ? Color.clear : RawdeaPalette.surface,
+                    RawdeaPalette.surface,
                     in: RoundedRectangle(
                         cornerRadius:
                             RawdeaSpacing.lg
@@ -897,6 +908,15 @@ struct PostDetailView: View {
                 .frame(height: 1)
                 .accessibilityHidden(true)
         }
+        // Keep the comment being answered above the keyboard.
+        .task(id: replyTarget?.id) {
+            guard let id = replyTarget?.id else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                scrollProxy.scrollTo(id, anchor: .center)
+            }
+        }
         .onChange(of: commentDraft) { _, _ in
 
             if viewModel.actionErrorMessage != nil {
@@ -918,9 +938,13 @@ struct PostDetailView: View {
 
         let submittedText = commentDraft
 
+        // A reply to a reply joins the same thread.
+        let parentId = replyTarget.map { $0.parentCommentId ?? $0.id }
+
         let success = await viewModel.addComment(
             postId: postId,
-            content: submittedText
+            content: submittedText,
+            parentCommentId: parentId
         )
 
         guard success else {
@@ -930,6 +954,7 @@ struct PostDetailView: View {
 
         // The backend confirmed the new comment.
         commentDraft = ""
+        replyTarget = nil
 
         // Approved keyboard behavior.
         isCommentFocused = false
@@ -970,13 +995,14 @@ struct PostDetailView: View {
 
     // Comments hang from one line, like replies in a thread.
     private func commentRow(
-        _ comment: PostComment
+        _ comment: PostComment,
+        next: PostComment?,
+        isReply: Bool
     ) -> some View {
 
         let usesColumn = !dynamicTypeSize.isAccessibilitySize
-        let continuesThread = usesColumn &&
-            viewModel.post?.kind != .question &&
-            comment.id != viewModel.orderedComments.last?.id
+        let continuesThread = usesColumn && next?.parentCommentId != nil &&
+            next?.parentCommentId == (comment.parentCommentId ?? comment.id)
 
         return VStack(
             alignment: .leading,
@@ -1025,7 +1051,7 @@ struct PostDetailView: View {
                 commentBody(comment)
             }
 
-            bestAnswerControl(comment)
+            commentActions(comment)
                 .padding(.leading, usesColumn
                     ? RawdeaSpacing.avatarColumn + RawdeaSpacing.sm
                     : 0)
@@ -1052,6 +1078,11 @@ struct PostDetailView: View {
                     .accessibilityHidden(true)
             }
         }
+        .padding(.leading, isReply
+            ? (usesColumn
+                ? RawdeaSpacing.avatarColumn + RawdeaSpacing.sm
+                : RawdeaSpacing.lg)
+            : 0)
     }
 
     // MARK: - Question
@@ -1105,94 +1136,198 @@ struct PostDetailView: View {
         .padding(.bottom, RawdeaSpacing.sm)
     }
 
-    /// The asker picks the best answer, and so can the Project owner.
-    private func canChooseAnswer(_ post: Post) -> Bool {
-        guard let viewerId = viewModel.viewerId else { return false }
-        return viewerId == post.userId || viewerId == post.project?.userId
+    // MARK: - Composer helpers
+
+    private var composerPrompt: String {
+        if let replyTarget {
+            return "Reply to \(commentAuthorName(replyTarget))..."
+        }
+        guard let post = viewModel.post, post.kind == .question else {
+            return "Write a reply..."
+        }
+        guard viewModel.viewerId != post.userId,
+              let author = post.author?.username else {
+            return "Add an answer..."
+        }
+        return "Answer \(author)'s ask..."
     }
 
-    private func questionStatus(_ post: Post) -> some View {
+    /// The Question itself, kept beside the composer.
+    // shortcut: only Questions carry an ask; other kinds need a
+    // stored ask before they can show one.
+    private func askCard(_ post: Post) -> some View {
 
-        let isAnswered = viewModel.shownBestReplyId != nil
-        let count = max(post.replyCount, viewModel.comments.count)
-        let counted = count == 1 ? "1 answer" : "\(count) answers"
-        let isAuthor = viewModel.viewerId == post.userId
-        let author = post.author?.username ?? "the author"
-        // Either the asker or the owner may have chosen.
-        let isOwnersQuestion = post.project?.userId == post.userId
-        let note = isAnswered
-            ? (isOwnersQuestion
-                ? "Best answer chosen by \(isAuthor ? "you" : author)"
-                : "Best answer chosen")
-            : canChooseAnswer(post)
-                ? "Pick the best answer"
-                : "Waiting for \(author) to pick one"
+        let state = viewModel.shownBestReplyId == nil ? "Open" : "Answered"
+        let count = viewModel.totalReplyCount
+        let counted = count == 1 ? "1 reply" : "\(count) replies"
 
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xxs))
-            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.xs))
-
-        return layout {
-            HStack(spacing: RawdeaSpacing.xs) {
-                if isAnswered {
-                    Image(systemName: "checkmark")
-                } else {
-                    Circle()
-                        .fill(RawdeaPalette.accent)
-                        .frame(width: RawdeaSpacing.xs, height: RawdeaSpacing.xs)
-                }
-                Text("\(isAnswered ? "Answered" : "Open") · \(counted)")
-            }
-            .font(RawdeaTypography.authorName)
-            .foregroundStyle(RawdeaPalette.primaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text(note)
-                .font(RawdeaTypography.metadata)
+        return VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+            Text("The ask · \(state) · \(counted)")
+                .font(RawdeaTypography.metadata.weight(.semibold))
                 .foregroundStyle(RawdeaPalette.secondaryText)
+            Text(post.content)
+                .font(RawdeaTypography.secondary)
+                .foregroundStyle(RawdeaPalette.primaryText)
+                .lineLimit(isCommentFocused ? 1 : 2)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(RawdeaSpacing.sm)
-        .background(
-            RawdeaPalette.surface,
-            in: RoundedRectangle(cornerRadius: RawdeaSpacing.cardRadius)
-        )
+        .overlay {
+            RoundedRectangle(cornerRadius: RawdeaSpacing.cardRadius)
+                .strokeBorder(RawdeaPalette.activityOutline)
+        }
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private func bestAnswerControl(_ comment: PostComment) -> some View {
+    private func replyingRow(_ target: PostComment) -> some View {
 
-        if let post = viewModel.post, post.kind == .question {
+        HStack(spacing: RawdeaSpacing.xs) {
+            Text("Replying to \(commentAuthorName(target))")
+                .font(RawdeaTypography.metadata)
+                .foregroundStyle(RawdeaPalette.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            HStack(spacing: RawdeaSpacing.sm) {
+            Button {
+                replyTarget = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(RawdeaTypography.metadata)
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                    .frame(
+                        width: RawdeaSpacing.minimumTouchTarget,
+                        height: RawdeaSpacing.minimumTouchTarget
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel reply to \(commentAuthorName(target))")
+        }
+    }
 
-                answerLikeButton(comment)
+    /// One tap past the blank field.
+    private var starterChips: some View {
 
-                Spacer(minLength: 0)
-
-                if canChooseAnswer(post) && viewModel.shownBestReplyId == nil {
-                    Button {
-                        Task {
-                            await viewModel.chooseBestReply(comment.id)
-                        }
-                    } label: {
-                        Text("Mark as best")
-                            .font(RawdeaTypography.secondary.weight(.semibold))
-                            .foregroundStyle(RawdeaPalette.onAccent)
-                            .padding(.horizontal, RawdeaSpacing.sm)
-                            .padding(.vertical, RawdeaSpacing.xs)
-                            .background(
-                                RawdeaPalette.accent,
-                                in: RoundedRectangle(cornerRadius: RawdeaSpacing.xs)
-                            )
-                            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
-                            .contentShape(Rectangle())
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: RawdeaSpacing.xs) {
+                ForEach(
+                    isQuestion
+                        ? ["In my experience", "I would", "It depends on"]
+                        : ["Nice work", "Quick question:", "Same here"],
+                    id: \.self
+                ) { starter in
+                    RawdeaChip(title: starter, isSelected: false) {
+                        commentDraft = starter + " "
+                        isCommentFocused = true
                     }
-                    .buttonStyle(.plain)
-                    .disabled(viewModel.isChoosingBestReply)
+                    .accessibilityHint("Starts your reply")
                 }
             }
         }
+        .disabled(viewModel.isSubmittingComment)
+    }
+
+    private func emptyReplies(_ post: Post) -> some View {
+
+        let isAuthor = viewModel.viewerId == post.userId
+
+        return VStack(spacing: RawdeaSpacing.xxs) {
+            Text(post.kind == .question ? "No answers yet" : "No replies yet")
+                .font(RawdeaTypography.authorName)
+                .foregroundStyle(RawdeaPalette.primaryText)
+            Text(isAuthor
+                 ? "Replies will show here."
+                 : "Be first. A short reply is enough.")
+                .font(RawdeaTypography.secondary)
+                .foregroundStyle(RawdeaPalette.secondaryText)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, RawdeaSpacing.lg)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Comment actions
+
+    /// The author marks one reply. On a Question the Project
+    /// owner can too.
+    private func canChooseReply(_ post: Post) -> Bool {
+        guard let viewerId = viewModel.viewerId else { return false }
+        return viewerId == post.userId ||
+            (post.kind == .question && viewerId == post.project?.userId)
+    }
+
+    @ViewBuilder
+    private func commentActions(_ comment: PostComment) -> some View {
+
+        if let post = viewModel.post, editingCommentId != comment.id {
+
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(spacing: RawdeaSpacing.sm))
+
+            layout {
+
+                if post.kind == .question {
+                    answerLikeButton(comment)
+                }
+
+                Button {
+                    replyTarget = comment
+                    isCommentFocused = true
+                } label: {
+                    Text("Reply")
+                        .font(RawdeaTypography.metadata.weight(.semibold))
+                        .foregroundStyle(RawdeaPalette.secondaryText)
+                        .frame(
+                            minWidth: RawdeaSpacing.minimumTouchTarget,
+                            minHeight: RawdeaSpacing.minimumTouchTarget,
+                            alignment: .leading
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reply to \(commentAuthorName(comment))")
+
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer(minLength: 0)
+                }
+
+                // Thanking yourself means nothing outside a Question.
+                if canChooseReply(post),
+                   viewModel.shownBestReplyId == nil,
+                   post.kind == .question || comment.userId != viewModel.viewerId {
+                    chooseReplyButton(comment, isQuestion: post.kind == .question)
+                }
+            }
+        }
+    }
+
+    private func chooseReplyButton(
+        _ comment: PostComment,
+        isQuestion: Bool
+    ) -> some View {
+
+        Button {
+            Task {
+                await viewModel.chooseBestReply(comment.id)
+            }
+        } label: {
+            Text(isQuestion ? "Mark as best" : "Mark helpful")
+                .font(RawdeaTypography.metadata.weight(.semibold))
+                .foregroundStyle(isQuestion
+                    ? RawdeaPalette.onAccent
+                    : RawdeaPalette.primaryText)
+                .padding(.horizontal, RawdeaSpacing.sm)
+                .padding(.vertical, RawdeaSpacing.xs)
+                .background(
+                    isQuestion ? RawdeaPalette.accent : RawdeaPalette.surface,
+                    in: RoundedRectangle(cornerRadius: RawdeaSpacing.xs)
+                )
+                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isChoosingBestReply)
     }
 
     private func answerLikeButton(_ comment: PostComment) -> some View {
@@ -1235,9 +1370,14 @@ struct PostDetailView: View {
 
         if let post = viewModel.post,
            post.bestReplyId == comment.id,
-           canChooseAnswer(post) {
+           canChooseReply(post) {
 
-            Button("Remove best answer", systemImage: "xmark.circle") {
+            Button(
+                post.kind == .question
+                    ? "Remove best answer"
+                    : "Remove helpful mark",
+                systemImage: "xmark.circle"
+            ) {
                 Task { await viewModel.chooseBestReply(nil) }
             }
         }
@@ -1280,8 +1420,8 @@ struct PostDetailView: View {
             .accessibilityValue(Text(comment.createdAt, style: .relative))
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if isQuestion && viewModel.post?.bestReplyId == comment.id {
-                Text("\(Image(systemName: "checkmark")) Best answer")
+            if viewModel.post?.bestReplyId == comment.id {
+                Text("\(Image(systemName: "checkmark")) \(isQuestion ? "Best answer" : "Helpful")")
                     .font(RawdeaTypography.metadata.weight(.semibold))
                     .foregroundStyle(RawdeaPalette.primaryText)
             }

@@ -158,6 +158,9 @@ struct RawdeaNotification: Identifiable, Decodable {
                 : "commented on your post"
 
         case .bestAnswer:
+            if let post, post.kind != .question {
+                return "marked your reply helpful"
+            }
             return "picked your answer as best"
 
         case .stageChange:

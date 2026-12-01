@@ -80,13 +80,16 @@ final class PostDetailViewModel: ObservableObject {
         )
     }
 
-    /// The best answer first, when it has been loaded.
+    /// Replies under their comment; the chosen reply's thread first.
     var orderedComments: [PostComment] {
-        guard let bestId = post?.bestReplyId,
-              let best = comments.first(where: { $0.id == bestId }) else {
-            return comments
-        }
-        return [best] + comments.filter { $0.id != bestId }
+        PostComment.threaded(comments, chosen: post?.bestReplyId)
+    }
+
+    /// Every reply, including ones on pages not loaded yet.
+    var totalReplyCount: Int {
+        hasMoreComments
+            ? max(post?.replyCount ?? 0, comments.count)
+            : comments.count
     }
 
     // MARK: - Answer Likes
@@ -128,9 +131,9 @@ final class PostDetailViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Best Answer
+    // MARK: - Best Answer / Helpful Reply
 
-    /// Pass nil to reopen the question. Nothing changes on screen
+    /// Pass nil to remove the mark. Nothing changes on screen
     /// until the server accepts the choice.
     func chooseBestReply(_ commentId: UUID?) async {
 
@@ -148,8 +151,8 @@ final class PostDetailViewModel: ObservableObject {
         }
 
         do {
-            // The asker chooses directly; the Project owner
-            // goes through the server.
+            // The author chooses directly; on a question the
+            // Project owner goes through the server.
             if viewerId == post.userId {
                 try await postService.setBestReply(
                     postId: post.id,
@@ -167,7 +170,9 @@ final class PostDetailViewModel: ObservableObject {
             return
 
         } catch {
-            actionErrorMessage = "Couldn't update the best answer. Try again."
+            actionErrorMessage = post.kind == .question
+                ? "Couldn't update the best answer. Try again."
+                : "Couldn't update the helpful mark. Try again."
         }
     }
 
@@ -350,7 +355,8 @@ final class PostDetailViewModel: ObservableObject {
 
     func addComment(
         postId: UUID,
-        content: String
+        content: String,
+        parentCommentId: UUID? = nil
     ) async -> Bool {
 
         guard post?.id == postId,
@@ -369,7 +375,8 @@ final class PostDetailViewModel: ObservableObject {
         do {
             let comment = try await service.addComment(
                 postId: postId,
-                content: content
+                content: content,
+                parentCommentId: parentCommentId
             )
 
             // New comments appear at the top.
@@ -457,6 +464,12 @@ final class PostDetailViewModel: ObservableObject {
 
             comments.removeAll {
                 $0.id == commentId
+            }
+
+            // The database keeps its replies as ordinary comments.
+            for index in comments.indices
+            where comments[index].parentCommentId == commentId {
+                comments[index].parentCommentId = nil
             }
 
             // The database cleared it; the question is open again.
