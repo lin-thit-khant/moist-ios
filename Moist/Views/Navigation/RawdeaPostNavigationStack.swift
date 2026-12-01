@@ -15,6 +15,9 @@ enum RawdeaPostRoute: Hashable {
     case savedPosts
     case following
     case followers
+    case userFollowers(UUID)
+    case userFollowing(UUID)
+    case profileProjects(userId: UUID, isOwn: Bool)
     case settings
     case suggestions(UUID)
     case mySuggestions(UUID?)
@@ -135,6 +138,18 @@ struct RawdeaPostNavigationStack<Content: View>: View {
                         case .followers:
 
                             FollowersView()
+
+                        case .userFollowers(let userId):
+
+                            FollowersView(userId: userId)
+
+                        case .userFollowing(let userId):
+
+                            FollowersView(userId: userId, showsFollowing: true)
+
+                        case .profileProjects(let userId, let isOwn):
+
+                            ProfileProjectsView(userId: userId, isOwn: isOwn)
                         
                         case .settings:
 

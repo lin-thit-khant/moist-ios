@@ -11,7 +11,6 @@ struct ProfileView: View {
     
     var isSelected: Bool = true
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.rawdeaCreatePost) private var createPost
 
     @State private var isProfileContentVisible = false
@@ -29,22 +28,12 @@ struct ProfileView: View {
     @StateObject private var projectsViewModel = ProjectsViewModel()
     @StateObject private var followViewModel = UserFollowViewModel()
     @Environment(\.rawdeaOpenPostRoute) private var openPostRoute
+
+    @State private var contributed: [ContributedProject]?
+    @State private var didContributionsFail = false
     
     @State private var selectedPostForEditing: Post?
     @State private var selectedPostForMoving: Post?
-    
-    private var sortedActiveProjects: [Project] {
-        projectsViewModel.projects
-            .filter { !$0.isArchived }
-            .sorted { first, second in
-                
-                if first.isPinned != second.isPinned {
-                    return first.isPinned
-                }
-                
-                return first.createdAt > second.createdAt
-            }
-    }
     
     var body: some View {
         Group {
@@ -78,8 +67,13 @@ struct ProfileView: View {
                     VStack(spacing: 20) {
                         
                         ProfileContentView(profile: profile)
-                        
-                        
+
+                        if viewModel.didRefreshFail {
+                            retryNotice("Couldn't refresh your profile.") {
+                                await viewModel.loadProfile()
+                            }
+                        }
+
                         // MARK: - Account Moderation Notice
 
                         if isAccountSuspended {
@@ -136,17 +130,20 @@ struct ProfileView: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
-                        
-                        
+
                         if followViewModel.hasLoaded {
                             followCounts
+                        } else if followViewModel.errorMessage != nil {
+                            retryNotice("Couldn't load follow counts.") {
+                                await followViewModel.load(userId: profile.id)
+                            }
                         }
 
                         profileActions(profile)
 
                         RawdeaProfileWorkSections(
                             userId: profile.id,
-                            chips: { projectChips },
+                            chips: { projectRow(profile: profile) },
                             posts: { postsSection(profile: profile) }
                         )
                     }
@@ -253,10 +250,6 @@ struct ProfileView: View {
                         openPostRoute?(.savedPosts)
                     }
 
-                    Button("Following", systemImage: "person.2") {
-                        openPostRoute?(.following)
-                    }
-
                     Button("Settings", systemImage: "gearshape") {
                         openPostRoute?(.settings)
                     }
@@ -278,6 +271,15 @@ struct ProfileView: View {
 
         .task {
             await viewModel.loadProfile()
+        }
+
+        // The "updated" note goes away on its own.
+        .task(id: viewModel.statusMessage) {
+            guard viewModel.statusMessage != nil,
+                  (try? await Task.sleep(for: .seconds(3))) != nil else {
+                return
+            }
+            viewModel.clearStatus()
         }
         
         .task(id: viewModel.profile?.id) {
@@ -411,6 +413,14 @@ struct ProfileView: View {
                 userId: userId
             )
 
+            do {
+                contributed = try await CollaborationService()
+                    .fetchContributedTo(userId: userId)
+                didContributionsFail = false
+            } catch {
+                didContributionsFail = !Task.isCancelled
+            }
+
         } while needsProfileContentRefresh &&
                 !Task.isCancelled
     }
@@ -421,7 +431,7 @@ struct ProfileView: View {
         return VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
             if postsViewModel.isLoading && postsViewModel.posts.isEmpty {
                 RawdeaLoadingIndicator("Loading posts...")
-            } else if let errorMessage = postsViewModel.errorMessage {
+            } else if posts.isEmpty, let errorMessage = postsViewModel.errorMessage {
                 Text(errorMessage)
                     .foregroundStyle(.secondary)
 
@@ -449,6 +459,13 @@ struct ProfileView: View {
                     .buttonStyle(.plain)
                 }
             } else {
+                // A failed refresh keeps the posts already loaded.
+                if postsViewModel.errorMessage != nil {
+                    retryNotice("Couldn't refresh posts.") {
+                        await postsViewModel.loadPosts(userId: profile.id)
+                    }
+                }
+
                 LazyVStack(spacing: 0) {
                     ForEach(posts) { post in
                         PostRowView(
@@ -482,47 +499,30 @@ struct ProfileView: View {
     // MARK: - Follow counts
 
     private var followCounts: some View {
-
-        let followers = followViewModel.followerCount
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.md))
-
-        return layout {
-            followCount(
-                followers,
-                followers == 1 ? "follower" : "followers",
-                route: .followers,
-                hint: "Opens people who follow you"
-            )
-            followCount(
-                followViewModel.followingCount,
-                "following",
-                route: .following,
-                hint: "Opens people and Projects you follow"
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        RawdeaFollowCounts(
+            followers: followViewModel.followerCount,
+            following: followViewModel.followingCount,
+            followersHint: "Opens people who follow you",
+            followingHint: "Opens people and Projects you follow",
+            openFollowers: { openPostRoute?(.followers) },
+            openFollowing: { openPostRoute?(.following) }
+        )
     }
 
-    private func followCount(
-        _ count: Int,
-        _ label: String,
-        route: RawdeaPostRoute,
-        hint: String
-    ) -> some View {
+    // MARK: - Failures
 
-        Button {
-            openPostRoute?(route)
-        } label: {
-            Text("\(Text(count.formatted()).fontWeight(.semibold).foregroundStyle(RawdeaPalette.primaryText)) \(label)")
-                .font(RawdeaTypography.secondary)
-                .foregroundStyle(RawdeaPalette.secondaryText)
-                .frame(minWidth: RawdeaSpacing.minimumTouchTarget, minHeight: RawdeaSpacing.minimumTouchTarget, alignment: .leading)
-                .contentShape(Rectangle())
+    private func retryNotice(
+        _ message: String,
+        retry: @escaping () async -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RawdeaInlineError(message: message)
+            Button("Try Again") {
+                Task { await retry() }
+            }
+            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(hint)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: - Profile actions
@@ -543,14 +543,22 @@ struct ProfileView: View {
 
     // Rename, pin, hide and archive live on the Project screen.
     @ViewBuilder
-    private var projectChips: some View {
-
-        ForEach(sortedActiveProjects) { project in
-            RawdeaProjectChip(project: project)
+    private func projectRow(profile: Profile) -> some View {
+        if projectsViewModel.errorMessage != nil {
+            retryNotice("Couldn't load your Projects.") {
+                await projectsViewModel.loadProjects(userId: profile.id)
+            }
         }
 
-        ForEach(projectsViewModel.projects.filter(\.isArchived)) { project in
-            RawdeaProjectChip(project: project)
-        }
+        RawdeaProfileProjectRow(
+            userId: profile.id,
+            isOwn: true,
+            list: ProfileProjectList(
+                projects: projectsViewModel.projects,
+                contributed: contributed,
+                isOwn: true
+            ),
+            didContributionsFail: didContributionsFail
+        )
     }
 }

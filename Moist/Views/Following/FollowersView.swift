@@ -5,8 +5,14 @@
 
 import SwiftUI
 
-/// People who follow the signed-in user.
+/// People who follow an account, or the people it follows.
 struct FollowersView: View {
+
+    /// Nil for the signed-in user.
+    var userId: UUID? = nil
+    var showsFollowing = false
+
+    private var title: String { showsFollowing ? "Following" : "Followers" }
 
     @State private var followers: [PostAuthor]?
     @State private var didFail = false
@@ -17,7 +23,7 @@ struct FollowersView: View {
             if didFail {
                 RawdeaEmptyState(
                     symbol: "exclamationmark.circle",
-                    title: "Couldn't load followers",
+                    title: "Couldn't load \(title.lowercased())",
                     message: "Check your connection and try again.",
                     actionTitle: "Try Again"
                 ) {
@@ -27,19 +33,23 @@ struct FollowersView: View {
                 if followers.isEmpty {
                     RawdeaEmptyState(
                         symbol: "person.2",
-                        title: "No followers yet",
-                        message: "People who follow you appear here."
+                        title: showsFollowing ? "Not following anyone yet" : "No followers yet",
+                        message: showsFollowing
+                            ? "People this account follows appear here."
+                            : userId == nil
+                                ? "People who follow you appear here."
+                                : "People who follow this account appear here."
                     )
                 } else {
                     list(followers)
                 }
             } else {
-                RawdeaLoadingIndicator("Loading followers...")
+                RawdeaLoadingIndicator("Loading \(title.lowercased())...")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RawdeaPalette.canvas.ignoresSafeArea())
-        .navigationTitle("Followers")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
@@ -76,7 +86,10 @@ struct FollowersView: View {
     private func load() async {
         didFail = false
         do {
-            followers = try await FollowingService().fetchFollowers()
+            followers = try await FollowingService().fetchFollowPeople(
+                userId: userId,
+                following: showsFollowing
+            )
         } catch is CancellationError {
             return
         } catch {

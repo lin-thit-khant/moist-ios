@@ -22,33 +22,26 @@ struct PublicProfileSectionsView: View {
         postsViewModel.posts.filter { !$0.isHidden }
     }
 
-    private var publicProjects: [Project] {
-
-        projectsViewModel.projects
-            .filter {
-                !$0.isArchived &&
-                !$0.isHidden
-            }
-            .sorted { first, second in
-
-                if first.isPinned != second.isPinned {
-                    return first.isPinned
-                }
-
-                return first.createdAt > second.createdAt
-            }
+    private var projectList: ProfileProjectList {
+        ProfileProjectList(
+            projects: projectsViewModel.projects,
+            contributed: contributed,
+            isOwn: false
+        )
     }
 
+    @State private var contributed: [ContributedProject]?
+    @State private var didContributionsFail = false
     @State private var hasLoaded = false
     @State private var mayHaveReplies = true
 
-    /// Both lists loaded without errors and nothing is public.
+    /// Everything loaded without errors and nothing is public.
     private var hasNothingPublic: Bool {
         hasLoaded &&
         postsViewModel.errorMessage == nil &&
         projectsViewModel.errorMessage == nil &&
         publicPosts.isEmpty &&
-        publicProjects.isEmpty &&
+        projectList.hasNothing &&
         !mayHaveReplies
     }
 
@@ -65,7 +58,7 @@ struct PublicProfileSectionsView: View {
             } else {
                 RawdeaProfileWorkSections(
                     userId: userId,
-                    chips: { projectChips },
+                    chips: { projectRow },
                     posts: { postsSection }
                 )
             }
@@ -81,6 +74,14 @@ struct PublicProfileSectionsView: View {
             await projectsViewModel.loadProjects(
                 userId: userId
             )
+
+            do {
+                contributed = try await CollaborationService()
+                    .fetchContributedTo(userId: userId)
+                didContributionsFail = false
+            } catch {
+                didContributionsFail = true
+            }
 
             // A failed check keeps the tabs, where it can be retried.
             let replies = try? await PostEngagementService()
@@ -160,6 +161,11 @@ struct PublicProfileSectionsView: View {
                     message:
                         "Couldn't refresh posts. \(error)"
                 )
+
+                Button("Try Again") {
+                    Task { await postsViewModel.loadPosts(userId: userId) }
+                }
+                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
             }
         }
     }
@@ -167,16 +173,21 @@ struct PublicProfileSectionsView: View {
     // MARK: - Public Projects
 
     @ViewBuilder
-    private var projectChips: some View {
+    private var projectRow: some View {
 
         if let error = projectsViewModel.errorMessage {
             RawdeaInlineError(message: error)
-        } else if publicProjects.isEmpty && hasLoaded {
-            Text("No public Projects yet.")
-                .font(RawdeaTypography.secondary)
-                .foregroundStyle(RawdeaPalette.secondaryText)
+            Button("Try Again") {
+                Task { await projectsViewModel.loadProjects(userId: userId) }
+            }
+            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
         }
 
-        ForEach(publicProjects, content: RawdeaProjectChip.init)
+        RawdeaProfileProjectRow(
+            userId: userId,
+            isOwn: false,
+            list: projectList,
+            didContributionsFail: didContributionsFail
+        )
     }
 }

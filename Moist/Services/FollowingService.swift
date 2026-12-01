@@ -227,19 +227,36 @@ struct FollowingService {
     }
     
     func fetchFollowers() async throws -> [PostAuthor] {
+        try await fetchFollowPeople(userId: nil, following: false)
+    }
 
-        let viewerId = try await currentUserId()
+    /// An account's followers, or the people it follows. Nil is the
+    /// signed-in user; row level security decides what is returned.
+    func fetchFollowPeople(
+        userId: UUID?,
+        following: Bool
+    ) async throws -> [PostAuthor] {
+
+        let accountId: UUID
+        if let userId {
+            accountId = userId
+        } else {
+            accountId = try await currentUserId()
+        }
+
+        let person = following ? "followed_user_id" : "follower_id"
+        let account = following ? "follower_id" : "followed_user_id"
 
         let records: [ProjectFollowerRecord] = try await client
             .from("user_follows")
             .select("""
-                profile:profiles!user_follows_follower_id_fkey(
+                profile:profiles!user_follows_\(person)_fkey(
                     id,
                     display_name,
                     username
                 )
                 """)
-            .eq("followed_user_id", value: viewerId)
+            .eq(account, value: accountId)
             .order("created_at", ascending: false)
             .limit(100)
             .execute()

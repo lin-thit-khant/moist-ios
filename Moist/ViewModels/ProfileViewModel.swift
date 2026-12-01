@@ -16,6 +16,8 @@ final class ProfileViewModel: ObservableObject {
     @Published private(set) var isSaving = false
     @Published private(set) var errorMessage: String?
     @Published private(set) var statusMessage: String?
+    /// A reload failed while an earlier profile stays on screen.
+    @Published private(set) var didRefreshFail = false
     
     private let profileService: ProfileService
     
@@ -32,6 +34,7 @@ final class ProfileViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
         statusMessage = nil
+        didRefreshFail = false
 
         // A previously viewed external profile must
         // not remain visible while access is checked.
@@ -67,6 +70,7 @@ final class ProfileViewModel: ObservableObject {
             }
 
             errorMessage = error.localizedDescription
+            didRefreshFail = profile != nil
         }
     }
 
@@ -97,6 +101,10 @@ final class ProfileViewModel: ObservableObject {
         }
     }
     
+    func clearStatus() {
+        statusMessage = nil
+    }
+
     func clearMessages() {
         errorMessage = nil
         statusMessage = nil

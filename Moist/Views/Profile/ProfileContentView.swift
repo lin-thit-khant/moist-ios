@@ -13,6 +13,7 @@ struct ProfileContentView: View {
     let profile: Profile
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var showsFullBio = false
 
     var displayName: String {
         Self.displayName(for: profile)
@@ -93,7 +94,9 @@ struct ProfileContentView: View {
                 in: .whitespacesAndNewlines
             ).isEmpty {
 
+                // One line until tapped, to keep the header short.
                 Text(profile.bio)
+                    .lineLimit(showsFullBio ? nil : 1)
                     .font(
                         RawdeaTypography.postBody
                     )
@@ -108,6 +111,10 @@ struct ProfileContentView: View {
                         horizontal: false,
                         vertical: true
                     )
+                    .contentShape(Rectangle())
+                    .onTapGesture { showsFullBio.toggle() }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(showsFullBio ? "Shows less" : "Shows the full bio")
             }
         }
         .frame(
@@ -119,7 +126,7 @@ struct ProfileContentView: View {
     private var avatar: some View {
         RawdeaInitialAvatar(
             name: displayName,
-            size: 64,
+            size: 72,
             font: .title.weight(.semibold)
         )
     }

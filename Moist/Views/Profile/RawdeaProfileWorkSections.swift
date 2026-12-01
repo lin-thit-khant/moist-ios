@@ -1,7 +1,7 @@
 
 import SwiftUI
 
-/// A profile's Projects as chips, then its posts and replies.
+/// A profile's Project row, then its posts and replies.
 struct RawdeaProfileWorkSections<Chips: View, Posts: View>: View {
     let userId: UUID
     @ViewBuilder let chips: () -> Chips
@@ -17,18 +17,7 @@ struct RawdeaProfileWorkSections<Chips: View, Posts: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: RawdeaSpacing.md) {
-            VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                Text("Projects")
-                    .font(RawdeaTypography.secondary.weight(.medium))
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-                    .accessibilityAddTraits(.isHeader)
-
-                RawdeaWrapLayout(spacing: RawdeaSpacing.xs) {
-                    chips()
-                }
-            }
-
-            ContributedToSection(userId: userId)
+            chips()
 
             contentSelector
 
@@ -74,31 +63,6 @@ struct RawdeaProfileWorkSections<Chips: View, Posts: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Profile content")
-    }
-}
-
-/// A Project on a profile: "Kiln Log · Early".
-struct RawdeaProjectChip: View {
-    let project: Project
-
-    @Environment(\.rawdeaOpenPostRoute) private var openPostRoute
-
-    private var status: String {
-        if project.isArchived { return "Archived" }
-        if project.isHidden { return "Hidden" }
-        return project.stage.title
-    }
-
-    var body: some View {
-        RawdeaChip(
-            title: " · \(status)",
-            projectName: project.name,
-            avatar: project.name,
-            isSelected: false
-        ) {
-            openPostRoute?(.project(project.id))
-        }
-        .accessibilityHint("Opens Project")
     }
 }
 

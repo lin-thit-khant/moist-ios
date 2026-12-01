@@ -16,6 +16,7 @@ final class AuthorPostsViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     
     private let postService: PostService
+    private var loadedUserId: UUID?
     
     init(postService: PostService = PostService()) {
         self.postService = postService
@@ -25,7 +26,12 @@ final class AuthorPostsViewModel: ObservableObject {
         
         isLoading = true
         errorMessage = nil
-        posts = []
+        // Another account's posts must not linger; a failed
+        // refresh of the same one keeps what is on screen.
+        if userId != loadedUserId {
+            posts = []
+            loadedUserId = userId
+        }
         
         defer {
             isLoading = false

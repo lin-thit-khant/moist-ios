@@ -17,6 +17,8 @@ struct RawdeaUserFollowSection: View {
 
     let isInteractionBlocked: Bool
 
+    @Environment(\.rawdeaOpenPostRoute) private var openPostRoute
+
     var body: some View {
 
         VStack(
@@ -73,13 +75,14 @@ struct RawdeaUserFollowSection: View {
     }
 
     private var counts: some View {
-        let followers = viewModel.followerCount
-        let following = viewModel.followingCount
-
-        return Text("\(Text(followers.formatted()).fontWeight(.semibold).foregroundStyle(RawdeaPalette.primaryText)) \(followers == 1 ? "follower" : "followers") · \(Text(following.formatted()).fontWeight(.semibold).foregroundStyle(RawdeaPalette.primaryText)) following")
-            .font(RawdeaTypography.secondary)
-            .foregroundStyle(RawdeaPalette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
+        RawdeaFollowCounts(
+            followers: viewModel.followerCount,
+            following: viewModel.followingCount,
+            followersHint: "Opens their followers",
+            followingHint: "Opens people they follow",
+            openFollowers: { openPostRoute?(.userFollowers(userId)) },
+            openFollowing: { openPostRoute?(.userFollowing(userId)) }
+        )
     }
 
     private var followButton: some View {
@@ -94,5 +97,53 @@ struct RawdeaUserFollowSection: View {
             Task { await viewModel.toggleFollow(userId: userId) }
         }
         .accessibilityIdentifier("profile-follow-action")
+    }
+}
+
+/// "128 followers · 34 following", each count opening its list.
+struct RawdeaFollowCounts: View {
+
+    let followers: Int
+    let following: Int
+    let followersHint: String
+    let followingHint: String
+    let openFollowers: () -> Void
+    let openFollowing: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.xxs))
+
+        layout {
+            count(followers, followers == 1 ? "follower" : "followers", followersHint, openFollowers)
+            if !isLarge {
+                Text("·")
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+            count(following, "following", followingHint, openFollowing)
+        }
+        .font(RawdeaTypography.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func count(
+        _ count: Int,
+        _ label: String,
+        _ hint: String,
+        _ action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text("\(Text(count.formatted()).fontWeight(.semibold).foregroundStyle(RawdeaPalette.primaryText)) \(label)")
+                .foregroundStyle(RawdeaPalette.secondaryText)
+                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint)
     }
 }
