@@ -25,6 +25,14 @@ The Moist folder name is historical. Do not rename it.
 - 44 pt targets, Dynamic Type, VoiceOver, Light/Dark, Increase Contrast, Reduce Motion.
 - Local Supabase only (http://127.0.0.1:54321). Remove only your own fixtures.
   Never weaken Auth, RLS or moderation. Never print keys.
+- All branches share one local database. A branch never changes its schema: no
+  `supabase migration up` or `db reset`, and no migration run through psql or Studio.
+- SQL tests: `scripts/db-scratch.sh <worktree-or-branch>`, never against `postgres`.
+- A new migration reaches the shared database only after it merges to main, applied by
+  the session that merged it. XCTest tests that need the new schema wait until then, or
+  use a second Supabase stack on other ports (1-2 GB RAM).
+- Leftover XCTest accounts: `scripts/db-sweep-fixtures.sh` lists them. `--delete` needs
+  Lin's approval.
 - Leave existing concurrency warnings.
 - Commit and push only with Lin's approval. No AI attribution. Stage by path.
 
