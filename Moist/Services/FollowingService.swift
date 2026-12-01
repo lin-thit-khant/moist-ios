@@ -188,6 +188,7 @@ struct FollowingService {
                 profile:profiles!project_follows_follower_id_fkey(
                     id,
                     display_name,
+                    avatar_url,
                     username
                 )
                 """)
@@ -213,6 +214,7 @@ struct FollowingService {
                     id,
                     username,
                     display_name,
+                    avatar_url,
                     bio,
                     created_at,
                     updated_at
@@ -253,6 +255,7 @@ struct FollowingService {
                 profile:profiles!user_follows_\(person)_fkey(
                     id,
                     display_name,
+                    avatar_url,
                     username
                 )
                 """)

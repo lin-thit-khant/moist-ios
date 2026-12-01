@@ -127,7 +127,8 @@ struct ProfileContentView: View {
         RawdeaInitialAvatar(
             name: displayName,
             size: 72,
-            font: .title.weight(.semibold)
+            font: .title.weight(.semibold),
+            url: profile.avatarUrl
         )
     }
 }

@@ -63,6 +63,7 @@ struct PostEngagementService {
         author:profiles!post_comments_user_id_fkey(
             id,
             display_name,
+            avatar_url,
             username
         ),
         likes:comment_likes(count)

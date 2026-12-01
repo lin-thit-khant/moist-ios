@@ -117,7 +117,8 @@ struct FollowingView: View {
 
                                 RawdeaInitialAvatar(
                                     name: profile.username,
-                                    colorName: name
+                                    colorName: name,
+                                    url: profile.avatarUrl
                                 )
 
                                 VStack(

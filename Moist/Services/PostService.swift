@@ -16,7 +16,7 @@ struct PostService {
     /// named by key because best_reply_id also links the tables.
     static let selection = """
         *,
-        author: profiles!posts_profile_fkey(id, display_name, username),
+        author: profiles!posts_profile_fkey(id, display_name, username, avatar_url),
         project: projects!posts_project_owner_fk(id, name, stage, user_id),
         likes: post_likes(count),
         replies: post_comments!post_comments_post_id_fkey(count),

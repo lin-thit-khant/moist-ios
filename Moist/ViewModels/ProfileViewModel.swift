@@ -9,6 +9,12 @@ import Foundation
 import Supabase
 import Combine
 
+/// A photo change waiting for Save.
+enum ProfilePhotoChange: Equatable {
+    case picked(Data)
+    case removed
+}
+
 @MainActor
 final class ProfileViewModel: ObservableObject {
     @Published private(set) var profile: Profile?
@@ -74,7 +80,13 @@ final class ProfileViewModel: ObservableObject {
         }
     }
 
-    func updateProfile(displayName: String, username: String, bio: String) async {
+    func updateProfile(
+        displayName: String,
+        username: String,
+        bio: String,
+        photo: ProfilePhotoChange? = nil,
+        textChanged: Bool = true
+    ) async {
         guard !isSaving else { return }
         
         isSaving = true
@@ -86,11 +98,23 @@ final class ProfileViewModel: ObservableObject {
         }
         
         do {
-            profile = try await profileService.updateCurrentProfiel(
-                displayName: displayName,
-                username: username,
-                bio: bio
-            )
+            // The text goes first, so a taken username uploads nothing.
+            if textChanged {
+                profile = try await profileService.updateCurrentProfiel(
+                    displayName: displayName,
+                    username: username,
+                    bio: bio
+                )
+            }
+
+            switch photo {
+            case .picked(let data):
+                profile = try await profileService.uploadAvatar(data)
+            case .removed:
+                profile = try await profileService.removeAvatar()
+            case nil:
+                break
+            }
             
             statusMessage = "Profile updated successfully."
         } catch {

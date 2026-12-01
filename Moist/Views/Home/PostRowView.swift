@@ -419,7 +419,8 @@ struct PostRowView: View {
 
         RawdeaInitialAvatar(
             name: post.author?.username ?? authorName,
-            colorName: authorName
+            colorName: authorName,
+            url: post.author?.avatarUrl
         )
         .contentShape(Rectangle())
         .onTapGesture {

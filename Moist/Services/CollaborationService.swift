@@ -24,7 +24,7 @@ struct CollaborationService: ContributorServicing {
         project_id,
         user_id,
         status,
-        person: profiles!project_members_user_id_fkey(id, display_name, username)
+        person: profiles!project_members_user_id_fkey(id, display_name, username, avatar_url)
         """
 
     private let client: SupabaseClient
@@ -76,7 +76,7 @@ struct CollaborationService: ContributorServicing {
     func fetchApprovedSuggestions(projectId: UUID) async throws -> [ProjectSuggestion] {
         try await client
             .from("project_suggestions")
-            .select("*, author: profiles!project_suggestions_user_id_fkey(id, display_name, username)")
+            .select("*, author: profiles!project_suggestions_user_id_fkey(id, display_name, username, avatar_url)")
             .eq("project_id", value: projectId)
             .eq("status", value: SuggestionStatus.approved.rawValue)
             .execute()

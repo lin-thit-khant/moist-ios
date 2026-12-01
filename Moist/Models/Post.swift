@@ -99,11 +99,13 @@ struct PostAuthor: Codable {
     let id: UUID
     var displayName: String
     var username: String
+    var avatarUrl: String? = nil
     
     enum CodingKeys: String, CodingKey {
         case id
         case displayName = "display_name"
         case username 
+        case avatarUrl = "avatar_url"
     }
 }
 

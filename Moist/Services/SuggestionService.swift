@@ -19,7 +19,7 @@ struct SuggestionService: SuggestionServicing {
 
     private static let selection = """
         *,
-        author: profiles!project_suggestions_user_id_fkey(id, display_name, username),
+        author: profiles!project_suggestions_user_id_fkey(id, display_name, username, avatar_url),
         project: projects!project_suggestions_project_id_fkey(name)
         """
 

@@ -38,6 +38,7 @@ struct ContributorCandidate: Identifiable {
     let userId: UUID
     let username: String
     var displayName: String? = nil
+    var avatarUrl: String? = nil
     let approvedCount: Int
 
     var id: UUID { userId }
@@ -56,6 +57,7 @@ struct ContributorCandidate: Identifiable {
                     userId: userId,
                     username: suggestions.first?.author?.username ?? "someone",
                     displayName: suggestions.first?.author?.displayName,
+                    avatarUrl: suggestions.first?.author?.avatarUrl,
                     approvedCount: suggestions.count
                 )
             }

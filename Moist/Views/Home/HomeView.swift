@@ -183,7 +183,8 @@ struct HomeView: View {
 
                     RawdeaInitialAvatar(
                         name: viewer?.username ?? "?",
-                        colorName: viewer?.displayname
+                        colorName: viewer?.displayname,
+                        url: viewer?.avatarUrl
                     )
 
                     VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {

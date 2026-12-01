@@ -22,6 +22,7 @@ struct PostDetailView: View {
     @State private var commentDraft = ""
     @State private var viewerName: String?
     @State private var viewerDisplayName: String?
+    @State private var viewerAvatarUrl: String?
 
     @State private var editingCommentId: UUID?
     @State private var editDraft = ""
@@ -158,6 +159,7 @@ struct PostDetailView: View {
                 .fetchProfile(userId: user.id)
             viewerName = profile?.username
             viewerDisplayName = profile?.displayname
+            viewerAvatarUrl = profile?.avatarUrl
         }
         .toolbar {
             if let post = viewModel.post,
@@ -765,7 +767,8 @@ struct PostDetailView: View {
                     RawdeaInitialAvatar(
                         name: viewerName ?? "?",
                         colorName: viewerDisplayName,
-                        size: RawdeaSpacing.xl
+                        size: RawdeaSpacing.xl,
+                        url: viewerAvatarUrl
                     )
                     .frame(height: RawdeaSpacing.minimumTouchTarget)
                 }
@@ -990,7 +993,8 @@ struct PostDetailView: View {
                 RawdeaInitialAvatar(
                     name: commentAuthorName(comment),
                     colorName: comment.author?.displayName,
-                    size: RawdeaSpacing.avatarColumn
+                    size: RawdeaSpacing.avatarColumn,
+                    url: comment.author?.avatarUrl
                 )
                 .frame(
                     width: RawdeaSpacing.minimumTouchTarget,
@@ -1069,7 +1073,8 @@ struct PostDetailView: View {
                     if !dynamicTypeSize.isAccessibilitySize {
                         RawdeaInitialAvatar(
                             name: author,
-                            colorName: post.author?.displayName
+                            colorName: post.author?.displayName,
+                            url: post.author?.avatarUrl
                         )
                     }
                     VStack(alignment: .leading, spacing: 0) {

@@ -371,7 +371,8 @@ struct DiscoveryView: View {
 
                 RawdeaInitialAvatar(
                     name: profile.username,
-                    colorName: displayName(for: profile)
+                    colorName: displayName(for: profile),
+                    url: profile.avatarUrl
                 )
 
                 VStack(

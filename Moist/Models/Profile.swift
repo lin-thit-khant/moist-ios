@@ -15,6 +15,7 @@ struct Profile: Codable, Identifiable {
     var bio: String
     let createdAt: Date
     var updatedAt: Date
+    var avatarUrl: String? = nil
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -23,6 +24,7 @@ struct Profile: Codable, Identifiable {
         case bio
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case avatarUrl = "avatar_url"
     }
 }
 

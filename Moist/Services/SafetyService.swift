@@ -96,6 +96,13 @@ struct SafetyService {
 
     func deleteMyAccount() async throws {
 
+        let userId = try await client.auth.session.user.id
+
+        // The photo goes first: deleting the account leaves its file
+        // in storage, and a failure here must stop the deletion.
+        try await ProfileService(client: client)
+            .deleteAvatarFile(userId: userId)
+
         try await client
             .rpc(
                 "rawdea_delete_my_account",

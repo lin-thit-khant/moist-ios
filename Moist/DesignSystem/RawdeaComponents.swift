@@ -14,6 +14,21 @@ struct RawdeaInitialAvatar: View {
     var colorName: String? = nil
     var size: CGFloat = RawdeaSpacing.avatarColumn
     var font: Font = RawdeaTypography.sectionTitle
+    /// A profile photo's stored address. The initial shows until it
+    /// loads, and stays if there is none.
+    var url: String? = nil
+
+    @State private var loaded: (url: URL, image: UIImage)?
+
+    private var photoURL: URL? {
+        RawdeaAvatar.server.flatMap { RawdeaAvatar.url(from: url, server: $0) }
+    }
+
+    private var photo: UIImage? {
+        guard let photoURL else { return nil }
+        return RawdeaAvatarCache.shared.cached(photoURL)
+            ?? (loaded?.url == photoURL ? loaded?.image : nil)
+    }
 
     var body: some View {
         Text(String(name.first(where: \.isLetter) ?? "?").uppercased())
@@ -26,6 +41,20 @@ struct RawdeaInitialAvatar: View {
                 RawdeaPalette.avatarFill(for: colorName.flatMap { $0.isEmpty ? nil : $0 } ?? name),
                 in: Circle()
             )
+            .overlay {
+                if let photo {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+                }
+            }
+            .task(id: photoURL) {
+                guard let photoURL,
+                      let image = await RawdeaAvatarCache.shared.image(for: photoURL) else { return }
+                loaded = (photoURL, image)
+            }
             .accessibilityHidden(true)
     }
 }

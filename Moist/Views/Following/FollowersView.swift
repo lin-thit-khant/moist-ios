@@ -61,7 +61,7 @@ struct FollowersView: View {
 
             NavigationLink(value: RawdeaPostRoute.author(person.id)) {
                 HStack(spacing: RawdeaSpacing.sm) {
-                    RawdeaInitialAvatar(name: person.username, colorName: name)
+                    RawdeaInitialAvatar(name: person.username, colorName: name, url: person.avatarUrl)
 
                     VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
                         Text(person.username)

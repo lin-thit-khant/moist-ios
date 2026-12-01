@@ -610,6 +610,11 @@ struct ProjectDetailView: View {
         return contributors.first { $0.person?.username == username }?.person?.displayName
     }
 
+    private func creditAvatarUrl(_ username: String) -> String? {
+        if username == ownerProfile?.username { return ownerProfile?.avatarUrl }
+        return contributors.first { $0.person?.username == username }?.person?.avatarUrl
+    }
+
     private var shippedByline: some View {
 
         let owner = ownerProfile?.username ?? "the owner"
@@ -624,7 +629,8 @@ struct ProjectDetailView: View {
                         name: name,
                         colorName: creditDisplayName(name),
                         size: RawdeaSpacing.xl,
-                        font: RawdeaTypography.caption.weight(.bold)
+                        font: RawdeaTypography.caption.weight(.bold),
+                        url: creditAvatarUrl(name)
                     )
                     .overlay {
                         Circle().strokeBorder(RawdeaPalette.canvas, lineWidth: 2)
@@ -788,6 +794,7 @@ struct ProjectDetailView: View {
                 id: ownerProfile.id,
                 name: ownerProfile.username,
                 displayName: ownerName,
+                avatarUrl: ownerProfile.avatarUrl,
                 detail: "Owner"
             )
             .timelineListRow()
@@ -798,6 +805,7 @@ struct ProjectDetailView: View {
                 id: member.userId,
                 name: member.person?.username ?? "Contributor",
                 displayName: member.person?.displayName,
+                avatarUrl: member.person?.avatarUrl,
                 detail: "Contributor"
             )
             .timelineListRow()
@@ -819,6 +827,7 @@ struct ProjectDetailView: View {
                     id: person.id,
                     name: person.username,
                     displayName: person.displayName,
+                    avatarUrl: person.avatarUrl,
                     detail: person.displayName
                 )
                 .timelineListRow()
@@ -837,6 +846,7 @@ struct ProjectDetailView: View {
         id: UUID,
         name: String,
         displayName: String? = nil,
+        avatarUrl: String? = nil,
         detail: String
     ) -> some View {
 
@@ -844,7 +854,7 @@ struct ProjectDetailView: View {
             openPostRoute?(.author(id))
         } label: {
             HStack(spacing: RawdeaSpacing.sm) {
-                RawdeaInitialAvatar(name: name, colorName: displayName)
+                RawdeaInitialAvatar(name: name, colorName: displayName, url: avatarUrl)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name)
                         .font(RawdeaTypography.authorName)

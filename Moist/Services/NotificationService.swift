@@ -65,6 +65,7 @@ struct NotificationService {
                 actor:profiles!notifications_actor_id_fkey(
                     id,
                     display_name,
+                    avatar_url,
                     username
                 )
                 """)

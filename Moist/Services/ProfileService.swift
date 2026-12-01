@@ -47,6 +47,49 @@ struct ProfileService {
         return try await fetchCurrentProfile()
     }
     
+    // MARK: - Photo
+
+    /// Takes JPEG data already resized by `RawdeaAvatar.jpegData`.
+    func uploadAvatar(_ data: Data) async throws -> Profile {
+        let userId = try await client.auth.session.user.id
+        let path = RawdeaAvatar.path(for: userId)
+        let files = client.storage.from(RawdeaAvatar.bucket)
+
+        try await files.upload(
+            path,
+            data: data,
+            options: FileOptions(contentType: "image/jpeg", upsert: true)
+        )
+
+        let url = try files.getPublicURL(path: path)
+        return try await setAvatarURL(
+            RawdeaAvatar.versioned(url, at: Date()),
+            userId: userId
+        )
+    }
+
+    func removeAvatar() async throws -> Profile {
+        let userId = try await client.auth.session.user.id
+        try await deleteAvatarFile(userId: userId)
+        return try await setAvatarURL(nil, userId: userId)
+    }
+
+    func deleteAvatarFile(userId: UUID) async throws {
+        _ = try await client.storage
+            .from(RawdeaAvatar.bucket)
+            .remove(paths: [RawdeaAvatar.path(for: userId)])
+    }
+
+    private func setAvatarURL(_ url: String?, userId: UUID) async throws -> Profile {
+        try await client
+            .from("profiles")
+            .update(AvatarUpdate(avatarUrl: url, updatedAt: Date()))
+            .eq("id", value: userId)
+            .execute()
+
+        return try await fetchCurrentProfile()
+    }
+
     func fetchProfile(userId: UUID) async throws -> Profile {
         
         return try await client
@@ -70,5 +113,22 @@ private struct ProfileUpdate: Encodable {
         case username
         case bio
         case updatedAt = "updated_at"
+    }
+}
+
+private struct AvatarUpdate: Encodable {
+    let avatarUrl: String?
+    let updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case avatarUrl = "avatar_url"
+        case updatedAt = "updated_at"
+    }
+
+    // Writes null, so removing a photo clears the column.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(avatarUrl, forKey: .avatarUrl)
+        try container.encode(updatedAt, forKey: .updatedAt)
     }
 }

@@ -24,6 +24,7 @@ struct CreatePostView: View {
     @State private var movesStage = false
     @State private var authorName: String?
     @State private var authorDisplayName: String?
+    @State private var authorAvatarUrl: String?
     @State private var creditedNames: [String] = []
 
     @Environment(\.dynamicTypeSize)
@@ -358,7 +359,11 @@ struct CreatePostView: View {
 
             if !dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: RawdeaSpacing.xs) {
-                    RawdeaInitialAvatar(name: authorName ?? "?", colorName: authorDisplayName)
+                    RawdeaInitialAvatar(
+                        name: authorName ?? "?",
+                        colorName: authorDisplayName,
+                        url: authorAvatarUrl
+                    )
                     Capsule()
                         .fill(RawdeaPalette.divider)
                         .frame(width: 2)
@@ -464,6 +469,7 @@ struct CreatePostView: View {
             .fetchProfile(userId: user.id)
         authorName = profile?.username
         authorDisplayName = profile?.displayname
+        authorAvatarUrl = profile?.avatarUrl
     }
 
     // MARK: - Project destination

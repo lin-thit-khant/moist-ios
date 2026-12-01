@@ -6,6 +6,7 @@
 //
 
 
+import PhotosUI
 import SwiftUI
 
 struct EditProfileView: View {
@@ -23,6 +24,13 @@ struct EditProfileView: View {
     @State private var bio: String
 
     @State private var showDiscardConfirmation = false
+
+    @State private var photoChange: ProfilePhotoChange?
+    @State private var showPhotoOptions = false
+    @State private var showPhotoLibrary = false
+    @State private var showCamera = false
+    @State private var pickedItem: PhotosPickerItem?
+    @State private var photoError: String?
 
     init(
         viewModel: ProfileViewModel,
@@ -71,12 +79,13 @@ struct EditProfileView: View {
 
     private var hasUnsavedChanges: Bool {
 
+        photoChange != nil ||
         displayName != profile.displayname ||
         username != profile.username ||
         bio != profile.bio
     }
 
-    private var hasSubmittableChanges: Bool {
+    private var hasTextChanges: Bool {
 
         trimmedName != profile.displayname
             .trimmingCharacters(
@@ -93,7 +102,7 @@ struct EditProfileView: View {
     private var canSave: Bool {
 
         isValid &&
-        hasSubmittableChanges &&
+        (hasTextChanges || photoChange != nil) &&
         !viewModel.isSaving
     }
 
@@ -117,6 +126,8 @@ struct EditProfileView: View {
     var body: some View {
 
         Form {
+
+            photoSection
 
             Section {
 
@@ -285,6 +296,24 @@ struct EditProfileView: View {
             }
         }
 
+        .photosPicker(
+            isPresented: $showPhotoLibrary,
+            selection: $pickedItem,
+            matching: .images
+        )
+        .onChange(of: pickedItem) { _, item in
+            guard let item else { return }
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                usePhoto(data.flatMap(UIImage.init(data:)))
+                pickedItem = nil
+            }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            RawdeaCameraPicker(onCapture: usePhoto)
+                .ignoresSafeArea()
+        }
+
         .confirmationDialog(
             "Discard profile changes?",
             isPresented:
@@ -329,6 +358,104 @@ struct EditProfileView: View {
         }
     }
 
+    // MARK: - Photo
+
+    private var hasPhoto: Bool {
+        switch photoChange {
+        case .picked: true
+        case .removed: false
+        case nil: profile.avatarUrl != nil
+        }
+    }
+
+    private var photoSection: some View {
+
+        Section {
+            VStack(spacing: RawdeaSpacing.xs) {
+                Button {
+                    showPhotoOptions = true
+                } label: {
+                    photoPreview
+                        .overlay(alignment: .bottomTrailing) {
+                            Image(systemName: "camera.fill")
+                                .font(.footnote)
+                                .foregroundStyle(RawdeaPalette.canvas)
+                                .frame(width: 30, height: 30)
+                                .background(RawdeaPalette.primaryText, in: Circle())
+                                .overlay {
+                                    Circle().strokeBorder(RawdeaPalette.canvas, lineWidth: 2)
+                                }
+                        }
+                }
+                .buttonStyle(.plain)
+                .disabled(viewModel.isSaving)
+                .accessibilityLabel("Change profile photo")
+                .confirmationDialog(
+                    "Profile photo",
+                    isPresented: $showPhotoOptions
+                ) {
+                    Button("Choose photo") { showPhotoLibrary = true }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("Take photo") { showCamera = true }
+                    }
+                    if hasPhoto {
+                        Button("Remove photo", role: .destructive) { removePhoto() }
+                    }
+                    Button("Cancel", role: .cancel) { }
+                }
+
+                if let photoError {
+                    RawdeaInlineError(message: photoError)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    @ViewBuilder
+    private var photoPreview: some View {
+
+        if case .picked(let data) = photoChange,
+           let image = UIImage(data: data) {
+
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 92, height: 92)
+                .clipShape(Circle())
+
+        } else {
+
+            RawdeaInitialAvatar(
+                name: trimmedName.isEmpty ? username : trimmedName,
+                size: 92,
+                font: .largeTitle.weight(.semibold),
+                url: photoChange == .removed ? nil : profile.avatarUrl
+            )
+        }
+    }
+
+    private func usePhoto(_ image: UIImage?) {
+
+        guard let image, let data = RawdeaAvatar.jpegData(from: image) else {
+            photoError = "That photo couldn't be used. Try another."
+            return
+        }
+
+        photoError = nil
+        photoChange = .picked(data)
+        viewModel.clearMessages()
+    }
+
+    private func removePhoto() {
+
+        photoError = nil
+        // With no saved photo, removing a pick is no change at all.
+        photoChange = profile.avatarUrl == nil ? nil : .removed
+        viewModel.clearMessages()
+    }
+
     // MARK: - Character counts
 
     private func characterStatus(
@@ -369,7 +496,9 @@ struct EditProfileView: View {
         await viewModel.updateProfile(
             displayName: trimmedName,
             username: username,
-            bio: bio
+            bio: bio,
+            photo: photoChange,
+            textChanged: hasTextChanges
         )
 
         // ProfileViewModel reports success
