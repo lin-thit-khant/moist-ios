@@ -1,6 +1,6 @@
 -- Stage changes are posts. LOCAL SUPABASE ONLY, rolled back.
 --
---   docker exec -i supabase_db_Moist psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/stage_posts.sql
+--   scripts/db-scratch.sh .      (runs every SQL test in a throwaway database)
 
 begin;
 

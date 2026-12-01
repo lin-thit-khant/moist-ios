@@ -27,7 +27,7 @@ Built with SwiftUI and Supabase. In development, not yet on the App Store.
    supabase start
    ```
 
-   If you already have a local database, apply new migrations with `supabase migration up --local`.
+   If you already have a local database, apply migrations merged to main with `supabase migration up --local`, from main only (see [Testing](#testing)).
 
 2. Create both config files. The Xcode project expects each to exist.
 
@@ -61,3 +61,23 @@ xcodebuild test -project Rawdea.xcodeproj -scheme Rawdea -configuration Local -d
 ```
 
 Some tests are skipped unless extra environment variables are set. Run automated tests against local Supabase only.
+
+### Shared local database
+
+Every branch and worktree uses the same local database, so a branch must never change its schema (`supabase migration up`, `db reset`, or running a migration through psql or Studio).
+
+- **SQL tests:** run them in a throwaway copy of the database, which also applies the branch's new migrations and is dropped afterwards. It needs the local stack running.
+
+  ```bash
+  scripts/db-scratch.sh <worktree-or-branch>
+  ```
+
+  The copy includes whatever the shared database already has. A migration already applied there is not run again, even if the branch changed it.
+
+- **New migrations:** apply them to the shared database only after they merge to main, by whoever merged them. If the CLI reports an out-of-order migration, add `--include-all`.
+- **XCTest data tests that need a new schema:** wait until the migration is merged, or run a second Supabase stack on other ports (about 1-2 GB more RAM).
+- **Leftover test accounts:** this lists accounts XCTest did not clean up. Add `--delete` to remove them.
+
+  ```bash
+  scripts/db-sweep-fixtures.sh
+  ```

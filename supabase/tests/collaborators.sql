@@ -1,7 +1,7 @@
 -- Project collaborators: suggestions, contributors, credit and cycles.
 -- LOCAL SUPABASE ONLY. Everything runs in one transaction and is rolled back.
 --
---   docker exec -i supabase_db_Moist psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/collaborators.sql
+--   scripts/db-scratch.sh .      (runs every SQL test in a throwaway database)
 
 begin;
 

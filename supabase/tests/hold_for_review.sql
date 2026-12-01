@@ -1,7 +1,7 @@
 -- Hold for review: allow, hold, block, rate limit, queue and appeals.
 -- LOCAL SUPABASE ONLY. Everything runs in one transaction and is rolled back.
 --
---   docker exec -i supabase_db_Moist psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/hold_for_review.sql
+--   scripts/db-scratch.sh .      (runs every SQL test in a throwaway database)
 
 begin;
 
