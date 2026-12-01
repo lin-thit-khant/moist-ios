@@ -101,16 +101,19 @@ struct ProjectService {
     
     // Records a stage history event. postId optionally links
     // the post, from this Project, that announced the change.
+    // A note is published as that post instead.
     func setStage(
         projectId: UUID,
         stage: ProjectStage,
-        postId: UUID? = nil
+        postId: UUID? = nil,
+        note: String? = nil
     ) async throws -> Project {
         var parameters = [
             "p_project_id": projectId.uuidString,
             "p_stage": stage.rawValue
         ]
         parameters["p_post_id"] = postId?.uuidString
+        parameters["p_note"] = note
         
         return try await client
             .rpc("rawdea_set_project_stage", params: parameters)
@@ -146,6 +149,30 @@ struct ProjectService {
             .from("projects")
             .update(["description": description
                 .trimmingCharacters(in: .whitespacesAndNewlines)])
+            .eq("id", value: projectId)
+            .eq("user_id", value: user.id)
+            .select()
+            .single()
+            .execute()
+            .value
+    }
+    
+    /// The description and category together. A nil category clears it.
+    func setDetails(
+        projectId: UUID,
+        description: String,
+        category: ProjectCategory?
+    ) async throws -> Project {
+        let user = try await client.auth.session.user
+        let fields: [String: String?] = [
+            "description": description
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            "category": category?.rawValue
+        ]
+        
+        return try await client
+            .from("projects")
+            .update(fields)
             .eq("id", value: projectId)
             .eq("user_id", value: user.id)
             .select()

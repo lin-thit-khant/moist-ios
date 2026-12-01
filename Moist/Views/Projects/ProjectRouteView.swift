@@ -18,6 +18,7 @@ struct ProjectRouteView: View {
 
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var showsProgress = false
     
     @Environment(\.scenePhase) private var scenePhase
 
@@ -29,15 +30,7 @@ struct ProjectRouteView: View {
 
         Group {
 
-            if isLoading && project == nil {
-
-                RawdeaLoadingIndicator("Opening Project...")
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
-                    )
-
-            } else if let errorMessage {
+            if let errorMessage {
 
                 RawdeaEmptyState(
                     symbol: "folder",
@@ -66,7 +59,21 @@ struct ProjectRouteView: View {
 
             } else {
 
+                // One view for the whole wait, so the animation
+                // never restarts.
                 RawdeaLoadingIndicator("Opening Project...")
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity
+                    )
+                    .opacity(showsProgress ? 1 : 0)
+                    .accessibilityHidden(!showsProgress)
+                    // Fast loads finish during the slide in,
+                    // without flashing a half-drawn spinner.
+                    .task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        showsProgress = !Task.isCancelled
+                    }
             }
         }
 

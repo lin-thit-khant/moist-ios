@@ -76,7 +76,7 @@ struct ChangePasswordView: View {
         .background(RawdeaPalette.canvas.ignoresSafeArea())
         .navigationTitle("Password")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(isSaving)
+        .rawdeaFlatBackButton(isHidden: isSaving)
         .onChange(of: current) { _, _ in clearMessages() }
         .onChange(of: new) { _, value in
             if !value.isEmpty { clearMessages() }

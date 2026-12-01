@@ -1,7 +1,8 @@
 import SwiftUI
 
-// The post Like control's motion, shared by the post row and post detail.
-// `pop` changes only when the server accepts a like, so unliking never animates.
+// The post Boost control's motion, shared by the post row and post detail.
+// Code and database still call a boost a like. `pop` changes only when the
+// server accepts one, so removing it never animates.
 
 struct RawdeaLikeSymbol: View {
 
@@ -13,17 +14,17 @@ struct RawdeaLikeSymbol: View {
 
     var body: some View {
 
-        // A liked heart does not dip: unliking is instant.
+        // A boosted arrow does not dip: removing the boost is instant.
         let dips = !isLiked && !reduceMotion
         let isStill = reduceMotion
 
-        Image(systemName: isLiked ? "heart.fill" : "heart")
+        Image(systemName: isLiked ? "arrowshape.up.fill" : "arrowshape.up")
             .font(.body)
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .foregroundStyle(
                 isLiked
-                ? RawdeaPalette.accent
-                : RawdeaPalette.secondaryText
+                ? RawdeaPalette.activityRed
+                : RawdeaPalette.primaryText
             )
             .keyframeAnimator(initialValue: 1.0, trigger: pop) { symbol, scale in
                 symbol.scaleEffect(isStill ? 1 : scale)
@@ -41,7 +42,7 @@ struct RawdeaLikeSymbol: View {
     }
 }
 
-// Passes the press to the heart, so a count inside the button stays still.
+// Passes the press to the arrow, so a count inside the button stays still.
 struct RawdeaLikeButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
@@ -55,6 +56,15 @@ extension EnvironmentValues {
 }
 
 extension View {
+
+    /// A post interaction takes only its own width, so the gaps between
+    /// them match. The 44 pt target reaches half a gap to each side.
+    func rawdeaActionTarget() -> some View {
+        frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+            .padding(.horizontal, RawdeaSpacing.sm)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -RawdeaSpacing.sm)
+    }
 
     // The count rolls up on a like and changes instantly on an unlike.
     func rawdeaLikeCount(_ count: Int, isLiked: Bool) -> some View {

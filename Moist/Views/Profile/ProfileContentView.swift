@@ -70,11 +70,9 @@ struct ProfileContentView: View {
                     // A username is one unbroken token, so wrapping splits it
                     // mid-word. Keep it on one line; VoiceOver still reads it in full.
                     Text(profile.username)
-                        .font(
-                            RawdeaTypography.secondary
-                        )
+                        .font(RawdeaTypography.authorName)
                         .foregroundStyle(
-                            RawdeaPalette.secondaryText
+                            RawdeaPalette.primaryText
                         )
                         .lineLimit(1)
                         .truncationMode(.tail)

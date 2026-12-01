@@ -5,16 +5,24 @@
 
 import SwiftUI
 
-/// The Project header's way into suggestions: followers send and
-/// track them, the owner opens the ones waiting.
-struct ProjectSuggestionSection: View {
+/// Suggestions on the Project screen: followers send and track
+/// them from an inbox button. The owner opens the ones waiting from
+/// the Project menu.
+struct ProjectSuggestionInbox: ViewModifier {
 
     let project: Project
+    /// Off for the default Project and while signed out.
+    let isEnabled: Bool
     let isOwner: Bool
     let isFollowing: Bool
+    /// The owner's waiting count, listed in the Project menu.
+    @Binding var waitingCount: Int
 
     @State private var count = 0
     @State private var isSuggesting = false
+    @State private var isShowingActions = false
+    /// Runs once the sheet of actions has closed.
+    @State private var pendingAction: PostOption?
     /// Active contributors post directly instead.
     @State private var isContributor = false
 
@@ -24,59 +32,101 @@ struct ProjectSuggestionSection: View {
         !isOwner && !isContributor && isFollowing && project.takesSuggestions
     }
 
-    var body: some View {
+    func body(content: Content) -> some View {
 
-        VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
-
-            if canSuggest {
-                RawdeaPillButton(title: "Suggest an update") {
-                    isSuggesting = true
-                }
-                .accessibilityIdentifier("project-suggest-action")
-            }
-
-            if count > 0 {
-                Button {
-                    openPostRoute?(isOwner
-                        ? .suggestions(project.id)
-                        : .mySuggestions(project.id))
-                } label: {
-                    HStack(spacing: RawdeaSpacing.xs) {
-                        if isOwner {
-                            Circle()
-                                .fill(RawdeaPalette.accent)
-                                .frame(width: RawdeaSpacing.xs, height: RawdeaSpacing.xs)
-                                .accessibilityHidden(true)
+        content
+            .toolbar {
+                if isEnabled && !isOwner && (canSuggest || count > 0) {
+                    // A flat symbol, without the glass circle.
+                    if #available(iOS 26.0, *) {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            inboxButton
                         }
-                        Text(label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Image(systemName: "chevron.right")
-                            .accessibilityHidden(true)
+                        .sharedBackgroundVisibility(.hidden)
+                    } else {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            inboxButton
+                        }
                     }
-                    .font(RawdeaTypography.secondary)
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
-        }
-        // Empty, it takes no space of its own in the header.
-        .padding(.top, canSuggest || count > 0 ? 0 : -RawdeaSpacing.sm)
-        .sheet(isPresented: $isSuggesting) {
-            SuggestUpdateSheet(project: project) {
-                await load()
+            .sheet(
+                isPresented: $isShowingActions,
+                onDismiss: {
+                    pendingAction?.action()
+                    pendingAction = nil
+                }
+            ) {
+                PostOptionsSheet(options: actions) { option in
+                    pendingAction = option
+                    isShowingActions = false
+                }
             }
+            .sheet(isPresented: $isSuggesting) {
+                SuggestUpdateSheet(project: project) {
+                    await load()
+                }
+            }
+            // Reloads after answering, and when the stage moves.
+            .onAppear { Task { await load() } }
+            .onChange(of: project.stage) { _, _ in
+                Task { await load() }
+            }
+            .onChange(of: isEnabled) { _, _ in
+                Task { await load() }
+            }
+            .onChange(of: isOwner) { _, _ in
+                Task { await load() }
+            }
+    }
+
+    // With both something to send and something sent, the button
+    // offers the two.
+    private var inboxButton: some View {
+
+        Button {
+            if canSuggest && count > 0 {
+                isShowingActions = true
+            } else if canSuggest {
+                isSuggesting = true
+            } else {
+                openList()
+            }
+        } label: {
+            inboxSymbol
+                .frame(
+                    width: RawdeaSpacing.minimumTouchTarget,
+                    height: RawdeaSpacing.minimumTouchTarget
+                )
+                .contentShape(Rectangle())
         }
-        // Reloads after answering, and when the stage moves.
-        .onAppear { Task { await load() } }
-        .onChange(of: project.stage) { _, _ in
-            Task { await load() }
-        }
-        .onChange(of: isOwner) { _, _ in
-            Task { await load() }
-        }
+        .accessibilityLabel(
+            canSuggest && count > 0
+                ? "Suggestions"
+                : canSuggest ? "Suggest an update" : label
+        )
+        .accessibilityIdentifier("project-suggest-action")
+    }
+
+    private var actions: [PostOption] {
+        [
+            PostOption(title: "Suggest an update", symbol: "square.and.pencil") {
+                isSuggesting = true
+            },
+            PostOption(title: label, symbol: "tray.full") {
+                openList()
+            }
+        ]
+    }
+
+    private var inboxSymbol: some View {
+        Image(systemName: "tray")
+    }
+
+    private func openList() {
+        openPostRoute?(isOwner
+            ? .suggestions(project.id)
+            : .mySuggestions(project.id))
     }
 
     private var label: String {
@@ -88,9 +138,11 @@ struct ProjectSuggestionSection: View {
 
     // A failed check only hides the shortcut.
     private func load() async {
+        guard isEnabled else { return }
         let service = SuggestionService()
         if isOwner {
             count = (try? await service.fetchWaiting(projectId: project.id).count) ?? 0
+            waitingCount = count
         } else {
             count = (try? await service.fetchMine(projectId: project.id).count) ?? 0
             let membership = try? await CollaborationService()

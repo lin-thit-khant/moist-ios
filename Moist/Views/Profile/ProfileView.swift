@@ -108,6 +108,7 @@ struct ProfileView: View {
                                 NavigationLink {
 
                                     SafetyCenterView(initialKind: .appeal)
+                                        .rawdeaFlatBackButton()
 
                                 } label: {
 

@@ -124,7 +124,7 @@ final class PostDetailViewModel: ObservableObject {
                 comments[index].likes = [PostCount(count: max(0, count))]
             }
         } catch {
-            actionErrorMessage = "Couldn't update that like. Try again."
+            actionErrorMessage = "Couldn't update that boost. Try again."
         }
     }
 

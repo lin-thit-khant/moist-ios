@@ -303,11 +303,9 @@ struct EditPostView: View {
                             )
 
                         Text(project.name)
-                            .font(
-                                RawdeaTypography.secondary
-                            )
+                            .font(RawdeaTypography.projectName)
                             .foregroundStyle(
-                                RawdeaPalette.secondaryText
+                                RawdeaPalette.link
                             )
                     }
                 }

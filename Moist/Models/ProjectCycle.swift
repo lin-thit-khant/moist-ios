@@ -60,7 +60,9 @@ struct CycleRecap: Identifiable {
         posts: [Post],
         events: [ProjectStageEvent]
     ) {
-        let cyclePosts = posts.filter { $0.cycleNumber == number }
+        let cyclePosts = posts.filter {
+            $0.cycleNumber == number && !$0.isAutoStagePost
+        }
         let cycleEvents = events.filter { $0.cycleNumber == number }
 
         self.number = number

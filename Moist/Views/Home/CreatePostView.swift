@@ -484,7 +484,7 @@ struct CreatePostView: View {
                     font: RawdeaTypography.caption.weight(.bold)
                 )
 
-                Text(selectedProject.map { "\($0.name) · \($0.stage.title)" } ?? "General")
+                Text("\(Text(selectedProject?.name ?? "General").bold().foregroundStyle(RawdeaPalette.link))\(selectedProject.map { " · \($0.stage.title)" } ?? "")")
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
 

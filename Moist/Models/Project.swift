@@ -21,6 +21,35 @@ enum ProjectStage: String, Codable, CaseIterable {
     }
 }
 
+/// The tag a Project's card shows. The database allows only these.
+enum ProjectCategory: String, Codable, CaseIterable {
+    case software
+    case design
+    case writing
+    case art
+    case music
+    case craft
+    case making
+    case research
+    case foodGarden = "food_garden"
+    case other
+
+    var title: String {
+        switch self {
+        case .software: "Software"
+        case .design: "Design"
+        case .writing: "Writing"
+        case .art: "Art"
+        case .music: "Music"
+        case .craft: "Craft"
+        case .making: "Making"
+        case .research: "Research"
+        case .foodGarden: "Food & garden"
+        case .other: "Other"
+        }
+    }
+}
+
 /// Someone named for work in a stage.
 struct StageCredit: Codable {
     let userId: UUID
@@ -92,6 +121,7 @@ struct Project: Identifiable, Codable {
     var stageChangedAt: Date
     let isDefault: Bool
     var about: String = ""
+    var category: ProjectCategory? = nil
     var suggestionsEnabled: Bool? = nil
     var cycle: Int? = nil
     var cycleName: String? = nil
@@ -130,6 +160,7 @@ struct Project: Identifiable, Codable {
         case stageChangedAt = "stage_changed_at"
         case isDefault = "is_default"
         case about = "description"
+        case category
         case suggestionsEnabled = "suggestions_enabled"
         case cycle
         case cycleName = "cycle_name"

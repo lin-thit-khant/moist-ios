@@ -369,14 +369,17 @@ struct DiscoveryView: View {
                 spacing: RawdeaSpacing.sm
             ) {
 
-                RawdeaInitialAvatar(name: displayName(for: profile))
+                RawdeaInitialAvatar(
+                    name: profile.username,
+                    colorName: displayName(for: profile)
+                )
 
                 VStack(
                     alignment: .leading,
                     spacing: RawdeaSpacing.xxs
                 ) {
 
-                    Text(displayName(for: profile))
+                    Text(profile.username)
                     .font(
                         RawdeaTypography.authorName
                     )
@@ -384,7 +387,7 @@ struct DiscoveryView: View {
                         RawdeaPalette.primaryText
                     )
 
-                    Text("@\(profile.username)")
+                    Text(displayName(for: profile))
                         .font(
                             RawdeaTypography.metadata
                         )

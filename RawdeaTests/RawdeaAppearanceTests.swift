@@ -11,6 +11,15 @@ import XCTest
 
 final class RawdeaAppearanceTests: XCTestCase {
 
+    @MainActor
+    func testUnreadBellIsTabIconSized() {
+
+        let image = RawdeaMainTabView.unreadBell(filled: false, style: .light)
+
+        XCTAssertLessThan(image.size.height, 32)
+        XCTAssertLessThan(image.size.width, 44)
+    }
+
     func testAvatarColorFollowsTheName() {
 
         let index = RawdeaPalette.avatarFillIndex(for: "Design Reviewer")

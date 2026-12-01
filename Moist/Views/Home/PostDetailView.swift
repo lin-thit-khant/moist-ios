@@ -370,7 +370,7 @@ struct PostDetailView: View {
                     questionHeader(post)
 
                     questionStatus(post)
-                        .padding(.horizontal, RawdeaSpacing.screenInset)
+                        .padding(.horizontal, RawdeaSpacing.feedInset)
                         .padding(.bottom, RawdeaSpacing.sm)
 
                     Divider()
@@ -465,10 +465,10 @@ struct PostDetailView: View {
                             EdgeInsets(
                                 top: 0,
                                 leading:
-                                    RawdeaSpacing.screenInset,
+                                    RawdeaSpacing.feedInset,
                                 bottom: 0,
                                 trailing:
-                                    RawdeaSpacing.screenInset
+                                    RawdeaSpacing.feedInset
                             )
                         )
                         .listRowSeparator(.hidden)
@@ -579,7 +579,7 @@ struct PostDetailView: View {
 
     private var discussionActions: some View {
 
-        HStack(spacing: RawdeaSpacing.xs) {
+        HStack(spacing: RawdeaSpacing.xl) {
 
             Button {
 
@@ -601,53 +601,45 @@ struct PostDetailView: View {
 
             } label: {
 
-                HStack(spacing: viewModel.likeCount > 0 ? RawdeaSpacing.xs : 0) {
+                HStack(spacing: RawdeaSpacing.xxs) {
 
-                    ZStack {
-
-                        // Stays in place while loading so the
-                        // like spring has a view to animate.
-                        RawdeaLikeSymbol(
-                            isLiked: viewModel.isLiked,
-                            pop: likePop
-                        )
-                        .opacity(viewModel.isUpdatingLike ? 0 : 1)
-                        .animation(
-                            reduceMotion && viewModel.isLiked
-                            && !viewModel.isUpdatingLike
-                            ? .easeInOut(duration: 0.2) : nil,
-                            value: viewModel.isUpdatingLike
-                        )
-
+                    // Stays in place while loading so the
+                    // like spring has a view to animate.
+                    RawdeaLikeSymbol(
+                        isLiked: viewModel.isLiked,
+                        pop: likePop
+                    )
+                    .opacity(viewModel.isUpdatingLike ? 0 : 1)
+                    .animation(
+                        reduceMotion && viewModel.isLiked
+                        && !viewModel.isUpdatingLike
+                        ? .easeInOut(duration: 0.2) : nil,
+                        value: viewModel.isUpdatingLike
+                    )
+                    // An overlay, so the spinner never widens the row.
+                    .overlay {
                         if viewModel.isUpdatingLike {
-
                             ProgressView()
                                 .accessibilityHidden(true)
                         }
                     }
 
-                    // A zero count adds noise, so it stays empty
-                    // until someone likes the post. Keeping the
-                    // view lets the first like roll up too.
-                    Text(viewModel.likeCount > 0 ? "\(viewModel.likeCount)" : "")
-                        .font(
-                            RawdeaTypography.metadata
-                        )
-                        .foregroundStyle(
-                            RawdeaPalette.secondaryText
-                        )
-                        .rawdeaLikeCount(
-                            viewModel.likeCount,
-                            isLiked: viewModel.isLiked
-                        )
+                    // Zero shows nothing and takes no space.
+                    if viewModel.likeCount > 0 {
+                        Text(viewModel.likeCount.formatted())
+                            .font(
+                                RawdeaTypography.metadata
+                            )
+                            .foregroundStyle(
+                                RawdeaPalette.primaryText
+                            )
+                            .rawdeaLikeCount(
+                                viewModel.likeCount,
+                                isLiked: viewModel.isLiked
+                            )
+                    }
                 }
-                .frame(
-                    minWidth:
-                        RawdeaSpacing.minimumTouchTarget,
-                    minHeight:
-                        RawdeaSpacing.minimumTouchTarget
-                )
-                .contentShape(Rectangle())
+                .rawdeaActionTarget()
             }
             .buttonStyle(RawdeaLikeButtonStyle())
             .disabled(
@@ -656,19 +648,18 @@ struct PostDetailView: View {
             )
             .accessibilityLabel(
                 viewModel.isLiked
-                ? "Unlike post"
-                : "Like post"
+                ? "Remove boost"
+                : "Boost post"
             )
             .accessibilityValue(
                 viewModel.likeCount == 1
-                ? "1 like"
-                : "\(viewModel.likeCount) likes"
+                ? "1 boost"
+                : "\(viewModel.likeCount) boosts"
             )
             .accessibilityAddTraits(
                 viewModel.isLiked ? .isSelected : []
             )
             .sensoryFeedback(.impact(weight: .light), trigger: likePop)
-            .frame(maxWidth: isQuestion ? .infinity : nil)
 
             Button {
 
@@ -676,27 +667,16 @@ struct PostDetailView: View {
 
             } label: {
 
-                Image(systemName: "bubble.left")
+                Image(systemName: "bubble")
                     .font(.body)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .foregroundStyle(
-                        RawdeaPalette.secondaryText
+                        RawdeaPalette.primaryText
                     )
-                    .frame(
-                        width:
-                            RawdeaSpacing.minimumTouchTarget,
-                        height:
-                            RawdeaSpacing.minimumTouchTarget
-                    )
-                    .contentShape(Rectangle())
+                    .rawdeaActionTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel(viewModel.post?.kind == .question ? "Add an answer" : "Write a comment")
-            .frame(maxWidth: isQuestion ? .infinity : nil)
-
-            if !isQuestion {
-                Spacer(minLength: 0)
-            }
 
             Button {
 
@@ -728,20 +708,10 @@ struct PostDetailView: View {
                         )
                         .font(.body)
                         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        .foregroundStyle(
-                            bookmarkViewModel.isBookmarked
-                            ? RawdeaPalette.primaryText
-                            : RawdeaPalette.secondaryText
-                        )
+                        .foregroundStyle(RawdeaPalette.primaryText)
                     }
                 }
-                .frame(
-                    width:
-                        RawdeaSpacing.minimumTouchTarget,
-                    height:
-                        RawdeaSpacing.minimumTouchTarget
-                )
-                .contentShape(Rectangle())
+                .rawdeaActionTarget()
             }
             .buttonStyle(.plain)
             .disabled(
@@ -758,10 +728,11 @@ struct PostDetailView: View {
                 bookmarkViewModel.isBookmarked
                 ? .isSelected : []
             )
-            .frame(maxWidth: isQuestion ? .infinity : nil)
+
+            Spacer(minLength: 0)
         }
-        // Line the outer symbols up with the post text.
-        .padding(.horizontal, RawdeaSpacing.screenInset - RawdeaSpacing.sm)
+        // Line the first symbol up with the post text.
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.bottom, RawdeaSpacing.xxs)
     }
 
@@ -1096,10 +1067,13 @@ struct PostDetailView: View {
             } label: {
                 HStack(spacing: RawdeaSpacing.sm) {
                     if !dynamicTypeSize.isAccessibilitySize {
-                        RawdeaProjectAvatar(name: name)
+                        RawdeaInitialAvatar(
+                            name: author,
+                            colorName: post.author?.displayName
+                        )
                     }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("\(author) \(Text(Image(systemName: "chevron.right")).font(RawdeaTypography.headerChevron).foregroundStyle(RawdeaPalette.secondaryText)) \(Text(name).foregroundStyle(RawdeaPalette.link))  \(Text(date).font(RawdeaTypography.secondary).foregroundStyle(RawdeaPalette.tertiaryText))")
+                        Text("\(author) \(Text(Image(systemName: "chevron.right")).font(RawdeaTypography.headerChevron).baselineOffset(RawdeaTypography.headerChevronLift).foregroundStyle(RawdeaPalette.secondaryText)) \(Text(name).font(RawdeaTypography.projectName).foregroundStyle(RawdeaPalette.link))  \(Text(date).font(RawdeaTypography.secondary).foregroundStyle(RawdeaPalette.tertiaryText))")
                             .accessibilityLabel("\(author), \(name), \(date)")
                             .font(RawdeaTypography.authorName)
                             .foregroundStyle(RawdeaPalette.primaryText)
@@ -1121,7 +1095,7 @@ struct PostDetailView: View {
                 .textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.sm)
         .padding(.bottom, RawdeaSpacing.sm)
     }
@@ -1227,14 +1201,16 @@ struct PostDetailView: View {
                 if viewModel.likingCommentId == comment.id {
                     ProgressView()
                 } else {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
+                    Image(systemName: isLiked ? "arrowshape.up.fill" : "arrowshape.up")
                 }
-                Text(comment.likeCount.formatted())
-                    .font(RawdeaTypography.metadata)
+                if comment.likeCount > 0 {
+                    Text(comment.likeCount.formatted())
+                        .font(RawdeaTypography.metadata)
+                }
             }
             .foregroundStyle(isLiked
-                ? RawdeaPalette.accent
-                : RawdeaPalette.secondaryText)
+                ? RawdeaPalette.activityRed
+                : RawdeaPalette.primaryText)
             .frame(
                 minWidth: RawdeaSpacing.minimumTouchTarget,
                 minHeight: RawdeaSpacing.minimumTouchTarget,
@@ -1244,8 +1220,8 @@ struct PostDetailView: View {
         }
         .buttonStyle(.plain)
         .disabled(viewModel.likingCommentId != nil)
-        .accessibilityLabel(isLiked ? "Unlike answer" : "Like answer")
-        .accessibilityValue(comment.likeCount == 1 ? "1 like" : "\(comment.likeCount) likes")
+        .accessibilityLabel(isLiked ? "Remove boost from answer" : "Boost answer")
+        .accessibilityValue(comment.likeCount == 1 ? "1 boost" : "\(comment.likeCount) boosts")
     }
 
     // The author can undo their choice from the answer's menu.

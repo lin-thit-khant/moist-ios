@@ -97,6 +97,23 @@ struct EditProfileView: View {
         !viewModel.isSaving
     }
 
+    private var cancelButton: some View {
+        Button {
+            requestDismissal()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .frame(
+                    width: RawdeaSpacing.minimumTouchTarget,
+                    height: RawdeaSpacing.minimumTouchTarget,
+                    alignment: .leading
+                )
+                .contentShape(Rectangle())
+        }
+        .disabled(viewModel.isSaving)
+        .accessibilityLabel("Cancel")
+    }
+
     var body: some View {
 
         Form {
@@ -234,15 +251,16 @@ struct EditProfileView: View {
 
         .toolbar {
 
-            ToolbarItem(
-                placement: .topBarLeading
-            ) {
-
-                Button("Cancel") {
-
-                    requestDismissal()
+            // A flat chevron, like every other way back.
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarLeading) {
+                    cancelButton
                 }
-                .disabled(viewModel.isSaving)
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) {
+                    cancelButton
+                }
             }
 
             ToolbarItem(

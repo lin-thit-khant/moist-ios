@@ -9,44 +9,20 @@
 import SwiftUI
 import Supabase
 
-// MARK: - Home feed selection
-
-enum RawdeaHomeFeed: String, CaseIterable {
-
-    case all
-    case following
-
-    var title: String {
-
-        switch self {
-
-        case .all:
-            return "All Ideas"
-
-        case .following:
-            return "Following"
-        }
-    }
-}
-
 // MARK: - Home destination
 
 struct HomeView: View {
 
     @ObservedObject var feedViewModel: FeedViewModel
 
-    @Binding var selectedFeed: RawdeaHomeFeed
-
     @Binding var publishedPostID: UUID?
+    @Binding var menuRoute: RawdeaPostRoute?
 
     let pendingPublishedPostID: UUID?
     let onCreatePost: () -> Void
-    let onExplore: () -> Void
-
-    @StateObject private var followingFeedViewModel =
-        FollowingFeedViewModel()
 
     @State private var currentUserId: UUID?
+    @State private var viewer: Profile?
 
     @Environment(\.scenePhase)
     private var scenePhase
@@ -57,6 +33,9 @@ struct HomeView: View {
     @Environment(\.rawdeaOpenPostRoute)
     private var openPostRoute
 
+    @Environment(\.rawdeaOpenMenu)
+    private var openMenu
+
     @Environment(\.accessibilityVoiceOverEnabled)
     private var voiceOverEnabled
 
@@ -65,50 +44,20 @@ struct HomeView: View {
 
     var body: some View {
 
-        VStack(spacing: 0) {
-
-            // MARK: - Underlined selector
-
-            // At the largest text sizes the selector scrolls
-            // away with the feed instead of holding the screen.
-            if !dynamicTypeSize.isAccessibilitySize {
-                feedSelector
-            }
-
-            // MARK: - Feed content
-
-            Group {
-
-                switch selectedFeed {
-
-                case .all:
-
-                    allPostsContent
-
-                case .following:
-
-                    FollowingFeedView(
-                        viewModel: followingFeedViewModel,
-                        onExplore: onExplore
-                    )
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
-                    )
-                }
-            }
-            // Rows must not draw over the selector.
-            .clipped()
-        }
-        .environment(
-            \.rawdeaScrollingFeedHeader,
-            dynamicTypeSize.isAccessibilitySize ? AnyView(feedSelector) : nil
+        FeedView(
+            viewModel: feedViewModel,
+            currentUserId: currentUserId,
+            newlyPublishedPostID: pendingPublishedPostID ?? publishedPostID,
+            onCreatePost: onCreatePost
         )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The compose row scrolls away with the feed.
+        .environment(\.rawdeaScrollingFeedHeader, AnyView(composeRow))
         .background(
             RawdeaPalette.canvas.ignoresSafeArea()
         )
         .overlay(alignment: .bottom) {
-            if selectedFeed == .all, let publishedPostID {
+            if let publishedPostID {
                 publicationConfirmation(postID: publishedPostID)
                     .padding(.horizontal, RawdeaSpacing.screenInset)
                     .padding(.bottom, RawdeaSpacing.xs)
@@ -130,46 +79,31 @@ struct HomeView: View {
                 return
             }
         }
-        .onChange(of: selectedFeed) { _, feed in
-            if feed != .all {
-                publishedPostID = nil
-            }
-        }
         .onDisappear {
             publishedPostID = nil
         }
 
-        // Approved text-only compact header.
-        .navigationTitle("Rawdea")
+        // No title: the header holds only the menu.
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Button("Saved posts", systemImage: "bookmark") {
-                        openPostRoute?(.savedPosts)
-                    }
-                    Button("Following", systemImage: "person.2") {
-                        openPostRoute?(.following)
-                    }
-                    Button("Settings", systemImage: "gearshape") {
-                        openPostRoute?(.settings)
-                    }
-                } label: {
-                    Image(systemName: "line.3.horizontal")
-                        .frame(
-                            width: RawdeaSpacing.minimumTouchTarget,
-                            height: RawdeaSpacing.minimumTouchTarget
-                        )
-                        .contentShape(Rectangle())
+            // A flat symbol, without the glass circle behind it.
+            if #available(iOS 26.0, *) {
+                ToolbarItem(placement: .topBarLeading) {
+                    menuButton
                 }
-                .accessibilityLabel("Menu")
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarLeading) {
+                    menuButton
+                }
             }
-            ToolbarItem(placement: .principal) {
-                Text("Rawdea")
-                    .font(RawdeaTypography.wordmark)
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .accessibilityAddTraits(.isHeader)
-            }
+        }
+
+        .onChange(of: menuRoute) { _, route in
+            guard let route else { return }
+            openPostRoute?(route)
+            menuRoute = nil
         }
 
         // MARK: - Current user
@@ -185,6 +119,8 @@ struct HomeView: View {
                     .user
 
                 currentUserId = user.id
+                viewer = try? await ProfileService()
+                    .fetchProfile(userId: user.id)
 
             } catch {
 
@@ -205,108 +141,78 @@ struct HomeView: View {
             }
 
             Task {
-
-                switch selectedFeed {
-
-                case .all:
-
-                    await feedViewModel
-                        .reloadVisiblePosts()
-
-                case .following:
-
-                    await followingFeedViewModel
-                        .reloadVisiblePosts()
-                }
+                await feedViewModel.reloadVisiblePosts()
             }
         }
     }
 
-    // MARK: - Feed selector
+    // MARK: - Menu button
 
-    private var feedSelector: some View {
-
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 0))
-            : AnyLayout(HStackLayout(alignment: .bottom, spacing: 0))
-
-        return layout {
-
-            ForEach(RawdeaHomeFeed.allCases, id: \.self) {
-                feed in
-
-                feedTabButton(feed)
-            }
-        }
-        .padding(.horizontal, RawdeaSpacing.screenInset)
-        .background(alignment: .bottom) {
-
-            Rectangle()
-                .fill(RawdeaPalette.divider)
-                .frame(height: 0.5)
-                .accessibilityHidden(true)
-        }
-        .background(RawdeaPalette.canvas)
-    }
-
-    private func feedTabButton(
-        _ feed: RawdeaHomeFeed
-    ) -> some View {
-
-        let isSelected = selectedFeed == feed
-
-        return Button {
-
-            guard selectedFeed != feed else {
-                return
-            }
-
-            selectedFeed = feed
-
+    private var menuButton: some View {
+        Button {
+            openMenu?()
         } label: {
-
-            Text(feed.title)
-                .font(RawdeaTypography.authorName)
-                .foregroundStyle(
-                    isSelected
-                    ? RawdeaPalette.primaryText
-                    : RawdeaPalette.secondaryText
-                )
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, RawdeaSpacing.xxs)
-                .frame(
-                    maxWidth: .infinity,
-                    minHeight: RawdeaSpacing.minimumTouchTarget
-                )
-                .overlay(alignment: .bottom) {
-                    if isSelected {
-                        Rectangle()
-                            .fill(RawdeaPalette.accent)
-                            .frame(height: 2)
-                            .accessibilityHidden(true)
-                    }
+            // Drawn, because the system symbol's lines are longer.
+            VStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { _ in
+                    Capsule().frame(width: 16, height: 2)
                 }
-                .contentShape(Rectangle())
+            }
+            // Leading, so the symbol lines up with the avatars.
+            .frame(
+                width: RawdeaSpacing.minimumTouchTarget,
+                height: RawdeaSpacing.minimumTouchTarget,
+                alignment: .leading
+            )
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(feed.title)
-        .accessibilityAddTraits(
-            isSelected ? .isSelected : []
-        )
-        .accessibilityIdentifier("home-feed-\(feed.rawValue)")
+        // Toolbar items start further in than the posts.
+        .padding(.leading, RawdeaSpacing.feedInset - RawdeaSpacing.screenInset)
+        .accessibilityLabel("Feeds")
     }
 
-    // MARK: - All Posts
+    // MARK: - Compose row
 
-    private var allPostsContent: some View {
-        FeedView(
-            viewModel: feedViewModel,
-            currentUserId: currentUserId,
-            newlyPublishedPostID: pendingPublishedPostID ?? publishedPostID,
-            onCreatePost: onCreatePost
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    private var composeRow: some View {
+
+        VStack(spacing: 0) {
+
+            Button(action: onCreatePost) {
+
+                HStack(alignment: .top, spacing: RawdeaSpacing.sm) {
+
+                    RawdeaInitialAvatar(
+                        name: viewer?.username ?? "?",
+                        colorName: viewer?.displayname
+                    )
+
+                    VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+
+                        Text(viewer?.username ?? " ")
+                            .font(RawdeaTypography.authorName)
+                            .foregroundStyle(RawdeaPalette.primaryText)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+
+                        Text("What's new?")
+                            .font(RawdeaTypography.postBody)
+                            .foregroundStyle(RawdeaPalette.secondaryText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, RawdeaSpacing.feedInset)
+                .padding(.vertical, RawdeaSpacing.sm)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("What's new? Create a post")
+            .accessibilityIdentifier("home-compose")
+
+            Divider()
+                .overlay(RawdeaPalette.divider)
+        }
     }
 
     // MARK: - Publication confirmation

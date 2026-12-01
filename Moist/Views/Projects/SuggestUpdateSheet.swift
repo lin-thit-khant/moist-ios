@@ -31,8 +31,8 @@ struct SuggestUpdateSheet: View {
                 VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
 
                     Text(project.name)
-                        .font(RawdeaTypography.authorName)
-                        .foregroundStyle(RawdeaPalette.primaryText)
+                        .font(RawdeaTypography.projectName)
+                        .foregroundStyle(RawdeaPalette.link)
                         .fixedSize(horizontal: false, vertical: true)
 
                     ScrollView(.horizontal, showsIndicators: false) {

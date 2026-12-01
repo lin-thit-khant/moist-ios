@@ -90,7 +90,7 @@ struct DeleteAccountView: View {
             RawdeaPalette.canvas
                 .ignoresSafeArea()
         )
-        .navigationBarBackButtonHidden(isDeleting)
+        .rawdeaFlatBackButton(isHidden: isDeleting)
         .navigationTitle("Delete Account")
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled(isDeleting)

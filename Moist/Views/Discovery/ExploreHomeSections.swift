@@ -201,31 +201,18 @@ struct ExploreHomeSections: View {
 
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xs))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: RawdeaSpacing.sm))
+            : AnyLayout(HStackLayout(alignment: .bottom, spacing: RawdeaSpacing.sm))
 
         return layout {
 
             Button {
                 openPostRoute?(.project(item.project.id))
             } label: {
-                HStack(spacing: RawdeaSpacing.sm) {
-
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        RawdeaProjectAvatar(name: item.project.name, size: RawdeaSpacing.minimumTouchTarget)
-                    }
-
-                    VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                        Text("\(Text(item.project.name).font(RawdeaTypography.authorName).foregroundStyle(RawdeaPalette.primaryText))  \(item.project.stage.title)  \(PostRowView.shortAge(of: item.latest.createdAt, at: .now))")
-                            .font(RawdeaTypography.secondary)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
-                        Text(item.latest.content)
-                            .font(RawdeaTypography.secondary)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
-                            .lineLimit(2)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                RawdeaProjectSummary(
+                    project: item.project,
+                    snippet: item.latest.content,
+                    updatedAt: item.latest.createdAt
+                )
                 .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
                 .contentShape(Rectangle())
             }
@@ -260,7 +247,7 @@ struct ExploreHomeSections: View {
 
             layout {
                 VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                    Text("\(Image(systemName: PostKind.question.symbol)) \(post.project?.name ?? "Project") · Open")
+                    Text("\(Image(systemName: PostKind.question.symbol)) \(Text(post.project?.name ?? "Project").bold().foregroundStyle(RawdeaPalette.link)) · Open")
                         .font(RawdeaTypography.metadata.weight(.medium))
                         .foregroundStyle(RawdeaPalette.secondaryText)
                     Text(post.content)

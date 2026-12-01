@@ -34,8 +34,18 @@ struct ProjectDetailView: View {
     @State private var stageEvents: [ProjectStageEvent] = []
     @State private var kindFilter: PostKind?
     @State private var changedProject: Project?
+    /// The stage being moved to, while its note is written.
+    @State private var stageChange: StageChange?
+    @State private var waitingSuggestions = 0
+    @State private var isShowingOwnerOptions = false
+    /// Runs once the options sheet has closed.
+    @State private var pendingOwnerOption: PostOption?
+    @State private var movedProject: Project?
     @State private var stageErrorMessage: String?
     @State private var section = ProjectSection.timeline
+    /// The tapped tab; its underline moves first, then the rows.
+    @State private var selectedTab = ProjectSection.timeline
+    @State private var sectionOpacity = 1.0
     @State private var followers: [PostAuthor]?
     @State private var contributors: [ProjectMember] = []
     @State private var seenBefore: Date?
@@ -46,10 +56,6 @@ struct ProjectDetailView: View {
     @State private var isStartingCycle = false
     @State private var isConfirmingUndoCycle = false
     @State private var recap: CycleRecap?
-
-    // Early arrival
-    @State private var hasCheckedArrival = false
-    @State private var arrivalCount: Int?
 
     private let projectService = ProjectService()
 
@@ -79,6 +85,11 @@ struct ProjectDetailView: View {
                 .ignoresSafeArea()
         )
         .navigationTitle("")
+        .sheet(item: $stageChange, onDismiss: showStageChange) { change in
+            StageNoteSheet(projectId: project.id, stage: change.stage) {
+                movedProject = $0
+            }
+        }
         .sheet(isPresented: $isStartingCycle) {
             StartCycleSheet(project: current) { started in
                 changedProject = started
@@ -156,11 +167,38 @@ struct ProjectDetailView: View {
             Text(stageErrorMessage ?? "")
         }
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(ProjectSuggestionInbox(
+            project: current,
+            isEnabled: !current.isDefault && currentUserId != nil,
+            isOwner: isOwner,
+            isFollowing: followViewModel.isFollowing,
+            waitingCount: $waitingSuggestions
+        ))
         .toolbar {
             if isOwner {
-                ToolbarItem(placement: .topBarTrailing) {
-                    ownerMenu
+                // A flat symbol, without the glass circle.
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ownerMenu
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ownerMenu
+                    }
                 }
+            }
+        }
+        .sheet(
+            isPresented: $isShowingOwnerOptions,
+            onDismiss: {
+                pendingOwnerOption?.action()
+                pendingOwnerOption = nil
+            }
+        ) {
+            PostOptionsSheet(options: ownerOptions) { option in
+                pendingOwnerOption = option
+                isShowingOwnerOptions = false
             }
         }
         .sheet(item: $projectToRename) { project in
@@ -198,9 +236,6 @@ struct ProjectDetailView: View {
             await viewModel.loadPosts(
                 projectId: project.id
             )
-            if !Task.isCancelled && viewModel.errorMessage == nil {
-                checkEarlyArrival()
-            }
         }
 
         // MARK: - Load follow state
@@ -318,112 +353,125 @@ struct ProjectDetailView: View {
     // MARK: - Owner menu
 
     private var ownerMenu: some View {
-        Menu {
-            Menu {
-                ForEach(ProjectStage.allCases, id: \.self) { stage in
-                    Button {
-                        Task { await moveStage(to: stage) }
-                    } label: {
-                        if stage == current.stage {
-                            Label(stage.title, systemImage: "checkmark")
-                        } else {
-                            Text(stage.title)
-                        }
-                    }
-                }
-            } label: {
-                Label("Stage", systemImage: "arrow.right.circle")
-            }
-
-            Button {
-                isEditingDescription = true
-            } label: {
-                Label("Description", systemImage: "text.alignleft")
-            }
-
-            if !current.isDefault {
-                Button {
-                    openPostRoute?(.contributors(project.id))
-                } label: {
-                    Label("Contributors", systemImage: "person.2")
-                }
-
-                Button {
-                    openPostRoute?(.suggestions(project.id))
-                } label: {
-                    Label("Suggestions", systemImage: "tray")
-                }
-
-                Button {
-                    Task { await toggleSuggestions() }
-                } label: {
-                    Label(
-                        current.suggestionsEnabled ?? true
-                            ? "Turn Suggestions Off"
-                            : "Turn Suggestions On",
-                        systemImage: current.suggestionsEnabled ?? true
-                            ? "bell.slash"
-                            : "bell"
-                    )
-                }
-            }
-
-            Button {
-                projectToRename = project
-            } label: {
-                Label("Rename", systemImage: "pencil")
-            }
-
-            Button {
-                runOwnerAction {
-                    await projectsViewModel.setPinned(
-                        projectId: project.id,
-                        pinned: !project.isPinned
-                    )
-                }
-            } label: {
-                Label(
-                    project.isPinned ? "Unpin" : "Pin",
-                    systemImage: project.isPinned ? "pin.slash" : "pin"
-                )
-            }
-
-            Button {
-                runOwnerAction {
-                    await projectsViewModel.setHidden(
-                        projectId: project.id,
-                        hidden: !project.isHidden
-                    )
-                }
-            } label: {
-                Label(
-                    project.isHidden ? "Make Public" : "Hide",
-                    systemImage: project.isHidden ? "eye" : "eye.slash"
-                )
-            }
-
-            Button {
-                runOwnerAction {
-                    await projectsViewModel.setArchived(
-                        projectId: project.id,
-                        archived: !project.isArchived
-                    )
-                }
-            } label: {
-                Label(
-                    project.isArchived ? "Unarchive" : "Archive",
-                    systemImage: "archivebox"
-                )
-            }
+        Button {
+            isShowingOwnerOptions = true
         } label: {
             if projectsViewModel.isUpdating {
                 ProgressView()
             } else {
                 Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    // Suggestions are waiting inside. The dot sits
+                    // above the last dot, clear of the symbol.
+                    .overlay(alignment: .topTrailing) {
+                        if !current.isDefault && waitingSuggestions > 0 {
+                            Circle()
+                                .fill(RawdeaPalette.activityRed)
+                                .frame(width: 7, height: 7)
+                                .offset(x: 4, y: -8)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .frame(
+                        width: RawdeaSpacing.minimumTouchTarget,
+                        height: RawdeaSpacing.minimumTouchTarget,
+                        alignment: .trailing
+                    )
+                    .contentShape(Rectangle())
             }
         }
         .disabled(projectsViewModel.isUpdating)
         .accessibilityLabel("Project options")
+    }
+
+    private var ownerOptions: [PostOption] {
+
+        var options: [PostOption] = []
+
+        if !current.isDefault {
+            options.append(PostOption(
+                title: waitingSuggestions == 0
+                    ? "Suggestions"
+                    : waitingSuggestions == 1
+                        ? "1 suggestion waiting"
+                        : "\(waitingSuggestions) suggestions waiting",
+                symbol: "tray"
+            ) {
+                openPostRoute?(.suggestions(project.id))
+            })
+        }
+
+        for stage in ProjectStage.allCases where stage != current.stage {
+            options.append(PostOption(
+                title: "Move to \(stage.title)",
+                symbol: "arrow.right.circle"
+            ) {
+                stageChange = StageChange(stage: stage)
+            })
+        }
+
+        options.append(PostOption(
+            title: "Category and description",
+            symbol: "text.alignleft"
+        ) {
+            isEditingDescription = true
+        })
+
+        if !current.isDefault {
+            options.append(PostOption(title: "Contributors", symbol: "person.2") {
+                openPostRoute?(.contributors(project.id))
+            })
+
+            let isOn = current.suggestionsEnabled ?? true
+            options.append(PostOption(
+                title: isOn ? "Turn Suggestions Off" : "Turn Suggestions On",
+                symbol: isOn ? "bell.slash" : "bell"
+            ) {
+                Task { await toggleSuggestions() }
+            })
+        }
+
+        options.append(PostOption(title: "Rename", symbol: "pencil") {
+            projectToRename = project
+        })
+
+        options.append(PostOption(
+            title: project.isPinned ? "Unpin" : "Pin",
+            symbol: project.isPinned ? "pin.slash" : "pin"
+        ) {
+            runOwnerAction {
+                await projectsViewModel.setPinned(
+                    projectId: project.id,
+                    pinned: !project.isPinned
+                )
+            }
+        })
+
+        options.append(PostOption(
+            title: project.isHidden ? "Make Public" : "Hide",
+            symbol: project.isHidden ? "eye" : "eye.slash"
+        ) {
+            runOwnerAction {
+                await projectsViewModel.setHidden(
+                    projectId: project.id,
+                    hidden: !project.isHidden
+                )
+            }
+        })
+
+        options.append(PostOption(
+            title: project.isArchived ? "Unarchive" : "Archive",
+            symbol: "archivebox"
+        ) {
+            runOwnerAction {
+                await projectsViewModel.setArchived(
+                    projectId: project.id,
+                    archived: !project.isArchived
+                )
+            }
+        })
+
+        return options
     }
 
     private func runOwnerAction(
@@ -460,15 +508,14 @@ struct ProjectDetailView: View {
         }
     }
 
-    private func moveStage(to stage: ProjectStage) async {
+    // Once the sheet is gone, so the move is seen.
+    private func showStageChange() {
 
-        guard stage != current.stage else { return }
+        guard let updated = movedProject else { return }
+        movedProject = nil
 
-        do {
-            let updated = try await projectService.setStage(
-                projectId: project.id,
-                stage: stage
-            )
+        Task {
+            await viewModel.loadPosts(projectId: project.id)
             let events = try? await projectService
                 .fetchStageEvents(projectId: project.id)
             // Together, so the track, heading and new row move as one.
@@ -478,28 +525,7 @@ struct ProjectDetailView: View {
                 stageEvents = events ?? stageEvents
             }
             await onProjectChanged()
-        } catch {
-            stageErrorMessage = PublicationErrorMessage.from(error)
         }
-    }
-
-    // MARK: - Early arrival
-
-    // Decided on the first complete load of each page, so
-    // refreshing does not replay it.
-    private func checkEarlyArrival() {
-
-        guard !hasCheckedArrival else { return }
-        hasCheckedArrival = true
-
-        guard EarlyArrival.shouldPlay(
-            stage: current.stage,
-            postCount: currentCyclePosts.count
-        ) else {
-            return
-        }
-
-        arrivalCount = currentCyclePosts.count
     }
 
     // MARK: - Header
@@ -510,67 +536,19 @@ struct ProjectDetailView: View {
         return name.isEmpty ? ownerProfile.username : name
     }
 
-    private var startedText: String {
-        "started \(current.createdAt.formatted(.dateTime.month(.abbreviated).year()))"
-    }
-
-    private var stageSummary: String {
-        let since = current.stageChangedAt.formatted(.dateTime.day().month(.abbreviated))
-        let posts = currentCyclePosts.count
-        let open = currentCyclePosts.filter {
-            $0.kind == .question && $0.bestReplyId == nil && !$0.isHidden
-        }.count
-        let questions = open == 0
-            ? "No open questions"
-            : open == 1 ? "1 open question" : "\(open) open questions"
-        return "\(current.stage.title) since \(since) · \(posts == 1 ? "1 post" : "\(posts) posts") · \(questions)"
-    }
-
     private var projectHeader: some View {
 
         VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
 
-            HStack(alignment: .top, spacing: RawdeaSpacing.sm) {
-
-                VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-
-                    Text(current.name)
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(RawdeaPalette.primaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-
-                    // Who it belongs to, linking to their profile.
-                    Button {
-                        openPostRoute?(.author(current.userId))
-                    } label: {
-                        Text(ownerProfile.map { "\($0.username) · \(startedText)" } ?? startedText)
-                            .font(RawdeaTypography.secondary)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
-                            .multilineTextAlignment(.leading)
-                            .frame(minHeight: RawdeaSpacing.minimumTouchTarget, alignment: .top)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens profile")
-
-                    if current.cycleNumber > 1 {
-                        Text(ProjectCycle.title(current.cycleNumber, name: current.cycleName))
-                            .font(RawdeaTypography.secondary.weight(.semibold))
-                            .foregroundStyle(RawdeaPalette.primaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if !dynamicTypeSize.isAccessibilitySize {
-                    RawdeaInitialAvatar(
-                        name: current.name,
-                        size: 68,
-                        font: .title.weight(.bold)
-                    )
-                }
-            }
+            // The rows that scan first. The timeline below has the updates.
+            RawdeaProjectSummary(
+                project: current,
+                updatedAt: viewModel.posts.first?.createdAt ?? current.stageChangedAt,
+                owner: ownerProfile?.username,
+                isHeader: true,
+                onOwner: { openPostRoute?(.author(current.userId)) },
+                action: showsFollowButton ? AnyView(followButton) : nil
+            )
 
             if isOwner && (current.isHidden || current.isArchived) {
                 Label(
@@ -581,27 +559,11 @@ struct ProjectDetailView: View {
                 .foregroundStyle(RawdeaPalette.secondaryText)
             }
 
-            if !current.about.isEmpty {
-                Text(current.about)
-                    .font(RawdeaTypography.postBody)
+            if current.cycleNumber > 1 {
+                Text(ProjectCycle.title(current.cycleNumber, name: current.cycleName))
+                    .font(RawdeaTypography.secondary.weight(.semibold))
                     .foregroundStyle(RawdeaPalette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-
-            RawdeaStageProgress(
-                stage: current.stage,
-                summary: stageSummary,
-                postCount: currentCyclePosts.count,
-                arrivalCount: arrivalCount,
-                onArrivalEnd: { arrivalCount = nil }
-            )
-
-            if followViewModel.hasLoaded &&
-               !followViewModel.isOwnProject &&
-               !current.isHidden &&
-               !current.isArchived {
-
-                followButton
             }
 
             if current.stage == .shipped, !shippedCredit.isEmpty {
@@ -614,14 +576,6 @@ struct ProjectDetailView: View {
 
             if !current.isDefault && currentUserId != nil && !isOwner {
                 ProjectContributorSection(project: current)
-            }
-
-            if !current.isDefault && currentUserId != nil {
-                ProjectSuggestionSection(
-                    project: current,
-                    isOwner: isOwner,
-                    isFollowing: followViewModel.isFollowing
-                )
             }
 
             if let error = followViewModel.errorMessage {
@@ -639,7 +593,7 @@ struct ProjectDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.xs)
     }
 
@@ -689,7 +643,9 @@ struct ProjectDetailView: View {
     // MARK: - Cycles
 
     private var currentCyclePosts: [Post] {
-        viewModel.posts.filter { $0.cycleNumber == current.cycleNumber }
+        viewModel.posts.filter {
+            $0.cycleNumber == current.cycleNumber && !$0.isAutoStagePost
+        }
     }
 
     private var currentCycleEvents: [ProjectStageEvent] {
@@ -727,38 +683,26 @@ struct ProjectDetailView: View {
         await viewModel.loadPosts(projectId: project.id)
     }
 
+    private var showsFollowButton: Bool {
+        followViewModel.hasLoaded &&
+        !followViewModel.isOwnProject &&
+        !current.isHidden &&
+        !current.isArchived
+    }
+
     private var followButton: some View {
 
-        let isFollowing = followViewModel.isFollowing
-
-        return Button {
+        RawdeaFollowButton(
+            isFollowing: followViewModel.isFollowing,
+            isUpdating: followViewModel.isUpdating,
+            isCompact: true,
+            followLabel: "Follow Project",
+            unfollowLabel: "Unfollow Project"
+        ) {
             Task {
                 await followViewModel.toggleFollow(project: project)
             }
-        } label: {
-            HStack(spacing: RawdeaSpacing.xs) {
-                if followViewModel.isUpdating {
-                    ProgressView()
-                        .tint(isFollowing ? RawdeaPalette.primaryText : RawdeaPalette.onPrimaryFill)
-                }
-                Text(isFollowing ? "Following" : "Follow")
-            }
-            .font(RawdeaTypography.authorName)
-            .foregroundStyle(isFollowing ? RawdeaPalette.primaryText : RawdeaPalette.onPrimaryFill)
-            .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget)
-            .background(
-                isFollowing ? RawdeaPalette.canvas : RawdeaPalette.primaryFill,
-                in: RoundedRectangle(cornerRadius: RawdeaSpacing.buttonRadius)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: RawdeaSpacing.buttonRadius)
-                    .strokeBorder(RawdeaPalette.activityOutline)
-                    .allowsHitTesting(false)
-            }
         }
-        .buttonStyle(.plain)
-        .disabled(followViewModel.isUpdating)
-        .accessibilityLabel(isFollowing ? "Unfollow Project" : "Follow Project")
         .accessibilityIdentifier("project-follow-action")
     }
 
@@ -768,30 +712,72 @@ struct ProjectDetailView: View {
 
         HStack(spacing: 0) {
             ForEach(ProjectSection.allCases, id: \.self) { item in
-                let isSelected = section == item
+                let isSelected = selectedTab == item
 
                 Button {
-                    section = item
+                    show(item)
                 } label: {
                     Text(item.rawValue)
                         .font(RawdeaTypography.authorName)
                         .foregroundStyle(isSelected ? RawdeaPalette.primaryText : RawdeaPalette.secondaryText)
+                        // The colour swaps at once; only the
+                        // underline moves.
+                        .animation(nil, value: selectedTab)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget)
-                        .overlay(alignment: .bottom) {
-                            Rectangle()
-                                .fill(isSelected ? RawdeaPalette.accent : RawdeaPalette.divider)
-                                .frame(height: isSelected ? 2 : 0.5)
-                                .accessibilityHidden(true)
-                        }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RawdeaSteadyButtonStyle())
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .background(alignment: .bottom) {
+            Rectangle()
+                .fill(RawdeaPalette.divider)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
+        }
+        // One underline that is never removed, so it only slides.
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { proxy in
+                let count = CGFloat(ProjectSection.allCases.count)
+                let index = CGFloat(ProjectSection.allCases.firstIndex(of: selectedTab) ?? 0)
+
+                Rectangle()
+                    .fill(RawdeaPalette.accent)
+                    .frame(width: proxy.size.width / count, height: 2)
+                    .offset(x: proxy.size.width / count * index, y: proxy.size.height - 2)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .padding(.top, RawdeaSpacing.sm)
+    }
+
+    // The rows fade out, change without moving, and fade back in.
+    private func show(_ item: ProjectSection) {
+
+        guard item != selectedTab else { return }
+
+        guard !reduceMotion else {
+            selectedTab = item
+            section = item
+            return
+        }
+
+        withAnimation(.snappy(duration: 0.3)) {
+            selectedTab = item
+        }
+        withAnimation(.easeOut(duration: 0.1)) {
+            sectionOpacity = 0
+        } completion: {
+            // The latest tap wins when they come quickly.
+            section = selectedTab
+            withAnimation(.easeIn(duration: 0.2)) {
+                sectionOpacity = 1
+            }
+        }
     }
 
     @ViewBuilder
@@ -800,7 +786,8 @@ struct ProjectDetailView: View {
         if let ownerProfile {
             personRow(
                 id: ownerProfile.id,
-                name: ownerName ?? ownerProfile.username,
+                name: ownerProfile.username,
+                displayName: ownerName,
                 detail: "Owner"
             )
             .timelineListRow()
@@ -823,15 +810,16 @@ struct ProjectDetailView: View {
                  : "\(followViewModel.followerCount) followers")
                 .font(RawdeaTypography.secondary.weight(.medium))
                 .foregroundStyle(RawdeaPalette.secondaryText)
-                .padding(.horizontal, RawdeaSpacing.screenInset)
+                .padding(.horizontal, RawdeaSpacing.feedInset)
                 .padding(.vertical, RawdeaSpacing.xs)
                 .timelineListRow()
 
             ForEach(followers, id: \.id) { person in
                 personRow(
                     id: person.id,
-                    name: person.displayName.isEmpty ? person.username : person.displayName,
-                    detail: "@\(person.username)"
+                    name: person.username,
+                    displayName: person.displayName,
+                    detail: person.displayName
                 )
                 .timelineListRow()
             }
@@ -861,13 +849,15 @@ struct ProjectDetailView: View {
                     Text(name)
                         .font(RawdeaTypography.authorName)
                         .foregroundStyle(RawdeaPalette.primaryText)
-                    Text(detail)
-                        .font(RawdeaTypography.metadata)
-                        .foregroundStyle(RawdeaPalette.secondaryText)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(RawdeaTypography.metadata)
+                            .foregroundStyle(RawdeaPalette.secondaryText)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, RawdeaSpacing.screenInset)
+            .padding(.horizontal, RawdeaSpacing.feedInset)
             .padding(.vertical, RawdeaSpacing.xs)
             .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
             .contentShape(Rectangle())
@@ -875,26 +865,6 @@ struct ProjectDetailView: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens profile")
-    }
-
-    private var aboutRows: some View {
-
-        VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
-            Text(current.about.isEmpty ? "No description yet." : current.about)
-                .foregroundStyle(current.about.isEmpty
-                    ? RawdeaPalette.secondaryText
-                    : RawdeaPalette.primaryText)
-            Text("Started \(current.createdAt.formatted(.dateTime.day().month().year()))")
-                .foregroundStyle(RawdeaPalette.secondaryText)
-            ForEach(stageEvents) { event in
-                Text("\(event.marker) on \(event.createdAt.formatted(.dateTime.day().month().year()))")
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-            }
-        }
-        .font(RawdeaTypography.postBody)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(RawdeaSpacing.screenInset)
     }
 
     // MARK: - Project posts
@@ -913,7 +883,8 @@ struct ProjectDetailView: View {
                 RawdeaPalette.canvas
             )
 
-            if let question = openQuestion, section == .timeline {
+            // On every tab, so the tabs below never jump.
+            if let question = openQuestion {
                 openQuestionCard(question)
                     .timelineListRow()
             }
@@ -921,158 +892,161 @@ struct ProjectDetailView: View {
             sectionTabs
                 .timelineListRow()
 
-            if section == .people {
+            Group {
+                if section == .people {
 
-                peopleRows
+                    peopleRows
 
-            } else if section == .about {
+                } else if section == .about {
 
-                aboutRows
-                    .timelineListRow()
+                    // Left empty for now.
+                    EmptyView()
 
-            // MARK: - Loading
+                // MARK: - Loading
 
-            } else if viewModel.isLoading &&
-               viewModel.posts.isEmpty {
+                } else if viewModel.isLoading &&
+                   viewModel.posts.isEmpty {
 
-                RawdeaLoadingIndicator("Loading posts...")
-                    .frame(maxWidth: .infinity)
-                    .padding(
-                        .vertical,
-                        RawdeaSpacing.xl
+                    RawdeaLoadingIndicator("Loading posts...")
+                        .frame(maxWidth: .infinity)
+                        .padding(
+                            .vertical,
+                            RawdeaSpacing.xl
+                        )
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            RawdeaPalette.canvas
+                        )
+
+                // MARK: - Initial error
+
+                } else if let error =
+                    viewModel.errorMessage,
+                    viewModel.posts.isEmpty {
+
+                    RawdeaEmptyState(
+                        symbol: "exclamationmark.circle",
+                        title: "Couldn't load posts",
+                        message: error,
+                        actionTitle: "Try Again"
+                    ) {
+
+                        Task {
+
+                            await viewModel.loadPosts(
+                                projectId: project.id
+                            )
+                        }
+                    }
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(
+                        RawdeaPalette.canvas
+                    )
+
+                // MARK: - Empty Project
+
+                } else if viewModel.posts.isEmpty {
+
+                    RawdeaEmptyState(
+                        symbol: "text.bubble",
+                        title: isOwner ? "An unfinished beginning" : "No posts yet",
+                        message:
+                            isOwner
+                            ? "Write a post and choose this Project, or move an existing post here."
+                            : "Posts shared in this Project will appear here.",
+                        actionTitle: isOwner && createPostInProject != nil ? "Write a Post" : nil,
+                        action: isOwner ? { createPostInProject?(project) } : nil
                     )
                     .listRowSeparator(.hidden)
                     .listRowBackground(
                         RawdeaPalette.canvas
                     )
 
-            // MARK: - Initial error
+                // MARK: - Timeline
 
-            } else if let error =
-                viewModel.errorMessage,
-                viewModel.posts.isEmpty {
+                } else {
 
-                RawdeaEmptyState(
-                    symbol: "exclamationmark.circle",
-                    title: "Couldn't load posts",
-                    message: error,
-                    actionTitle: "Try Again"
-                ) {
-
-                    Task {
-
-                        await viewModel.loadPosts(
-                            projectId: project.id
-                        )
-                    }
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(
-                    RawdeaPalette.canvas
-                )
-
-            // MARK: - Empty Project
-
-            } else if viewModel.posts.isEmpty {
-
-                RawdeaEmptyState(
-                    symbol: "text.bubble",
-                    title: isOwner ? "An unfinished beginning" : "No posts yet",
-                    message:
-                        isOwner
-                        ? "Write a post and choose this Project, or move an existing post here."
-                        : "Posts shared in this Project will appear here.",
-                    actionTitle: isOwner && createPostInProject != nil ? "Write a Post" : nil,
-                    action: isOwner ? { createPostInProject?(project) } : nil
-                )
-                .listRowSeparator(.hidden)
-                .listRowBackground(
-                    RawdeaPalette.canvas
-                )
-
-            // MARK: - Timeline
-
-            } else {
-
-                if current.cycleNumber > 1 {
-                    cycleSwitcher
-                        .timelineListRow()
-                }
-
-                filterChips
-                    .timelineListRow()
-
-                if shownSections.allSatisfy(\.groups.isEmpty) {
-
-                    Text("Nothing here yet.")
-                        .font(RawdeaTypography.secondary)
-                        .foregroundStyle(RawdeaPalette.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, RawdeaSpacing.lg)
-                        .timelineListRow()
-                }
-
-                ForEach(shownSections) { cycle in
-
-                    // Where an earlier cycle ended.
-                    if cycle.number < current.cycleNumber && cycleChoice == .all {
-                        cycleDivider(cycle.number)
+                    if current.cycleNumber > 1 {
+                        cycleSwitcher
                             .timelineListRow()
                     }
 
-                    ForEach(cycle.groups) { group in
-
-                        // A filtered list is not a history, so it
-                        // drops the stage headings.
-                        if kindFilter == nil {
-                            groupHeader(group.stage, range: range(of: group, in: cycle))
-                                .timelineListRow()
-                        }
-
-                        ForEach(group.items) { item in
-                            timelineRow(item)
-                                .timelineListRow()
-                        }
-                    }
-                }
-
-                if cycleChoice == .current && current.cycleNumber > 1 {
-                    cycleDivider(current.cycleNumber - 1)
+                    filterChips
                         .timelineListRow()
-                }
 
-                if let error = viewModel.errorMessage {
+                    if shownSections.allSatisfy(\.groups.isEmpty) {
 
-                    VStack(
-                        alignment: .leading,
-                        spacing: RawdeaSpacing.xs
-                    ) {
+                        Text("Nothing here yet.")
+                            .font(RawdeaTypography.secondary)
+                            .foregroundStyle(RawdeaPalette.secondaryText)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, RawdeaSpacing.lg)
+                            .timelineListRow()
+                    }
 
-                        RawdeaInlineError(
-                            message:
-                                "Couldn't refresh posts. \(error)"
-                        )
+                    ForEach(shownSections) { cycle in
 
-                        Button("Try Again") {
+                        // Where an earlier cycle ended.
+                        if cycle.number < current.cycleNumber && cycleChoice == .all {
+                            cycleDivider(cycle.number)
+                                .timelineListRow()
+                        }
 
-                            Task {
+                        ForEach(cycle.groups) { group in
 
-                                await viewModel.loadPosts(
-                                    projectId: project.id
-                                )
+                            // A filtered list is not a history, so it
+                            // drops the stage headings.
+                            if kindFilter == nil {
+                                groupHeader(group.stage, range: range(of: group, in: cycle))
+                                    .timelineListRow()
+                            }
+
+                            ForEach(group.items) { item in
+                                timelineRow(item)
+                                    .timelineListRow()
                             }
                         }
-                        .frame(
-                            minHeight:
-                                RawdeaSpacing.minimumTouchTarget
+                    }
+
+                    if cycleChoice == .current && current.cycleNumber > 1 {
+                        cycleDivider(current.cycleNumber - 1)
+                            .timelineListRow()
+                    }
+
+                    if let error = viewModel.errorMessage {
+
+                        VStack(
+                            alignment: .leading,
+                            spacing: RawdeaSpacing.xs
+                        ) {
+
+                            RawdeaInlineError(
+                                message:
+                                    "Couldn't refresh posts. \(error)"
+                            )
+
+                            Button("Try Again") {
+
+                                Task {
+
+                                    await viewModel.loadPosts(
+                                        projectId: project.id
+                                    )
+                                }
+                            }
+                            .frame(
+                                minHeight:
+                                    RawdeaSpacing.minimumTouchTarget
+                            )
+                        }
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(
+                            RawdeaPalette.canvas
                         )
                     }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(
-                        RawdeaPalette.canvas
-                    )
                 }
             }
+            .opacity(sectionOpacity)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -1128,7 +1102,7 @@ struct ProjectDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, RawdeaSpacing.screenInset)
+            .padding(.horizontal, RawdeaSpacing.feedInset)
         }
         .padding(.top, RawdeaSpacing.xs)
         .accessibilityElement(children: .contain)
@@ -1172,7 +1146,7 @@ struct ProjectDetailView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.sm)
     }
 
@@ -1206,7 +1180,7 @@ struct ProjectDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.sm)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the question")
@@ -1225,7 +1199,7 @@ struct ProjectDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, RawdeaSpacing.screenInset)
+            .padding(.horizontal, RawdeaSpacing.feedInset)
         }
         .padding(.top, RawdeaSpacing.xs)
     }
@@ -1274,7 +1248,7 @@ struct ProjectDetailView: View {
                 .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.sm)
         .padding(.bottom, RawdeaSpacing.xxs)
     }
@@ -1319,21 +1293,8 @@ struct ProjectDetailView: View {
 
         case .stageChange(let event):
             RawdeaTimelineRow(date: event.createdAt, isStageChange: true) {
-                Text("\(Image(systemName: "arrow.right.circle")) \(event.marker)")
-                    .font(RawdeaTypography.metadata.weight(.semibold))
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, RawdeaSpacing.sm)
-                    .padding(.vertical, RawdeaSpacing.xxs)
-                    .overlay {
-                        // A tall capsule would cut into wrapped text.
-                        RoundedRectangle(cornerRadius: dynamicTypeSize.isAccessibilitySize
-                            ? RawdeaSpacing.cardRadius
-                            : 100)
-                            .strokeBorder(RawdeaPalette.primaryText)
-                    }
+                RawdeaStageMarker(text: event.marker)
                     .padding(.bottom, RawdeaSpacing.sm)
-                    .accessibilityLabel(event.marker)
             }
         }
     }
@@ -1387,7 +1348,7 @@ private struct RawdeaTimelineRow<Content: View>: View {
                 }
             }
         }
-        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.xs)
     }
 
@@ -1400,12 +1361,12 @@ private struct RawdeaTimelineRow<Content: View>: View {
             Circle()
                 .fill(isStageChange
                     ? RawdeaPalette.primaryText
-                    : isNew ? RawdeaPalette.accent : RawdeaPalette.canvas)
+                    : isNew ? RawdeaPalette.activityRed : RawdeaPalette.canvas)
                 .overlay {
                     Circle().strokeBorder(
                         isStageChange
                             ? RawdeaPalette.primaryText
-                            : isNew ? RawdeaPalette.accent : RawdeaPalette.secondaryText,
+                            : isNew ? RawdeaPalette.activityRed : RawdeaPalette.secondaryText,
                         lineWidth: 1.5
                     )
                 }
@@ -1423,6 +1384,14 @@ private struct CycleSection: Identifiable {
     let startedAt: Date
     let groups: [ProjectTimeline.Group]
     var id: Int { number }
+}
+
+/// A tab does not dim while pressed, which reads as a flicker.
+private struct RawdeaSteadyButtonStyle: ButtonStyle {
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
 }
 
 private enum ProjectSection: String, CaseIterable {

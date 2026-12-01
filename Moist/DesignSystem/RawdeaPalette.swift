@@ -39,8 +39,8 @@ enum RawdeaPalette {
 
     /// Quieter than secondaryText, for post ages.
     static let tertiaryText = adaptive(
-        light: 0x8E8E93,
-        dark: 0x636366,
+        light: 0xAEAEB2,
+        dark: 0x545456,
         increasedLight: 0x6C6C70,
         increasedDark: 0xAEAEB2
     )
@@ -71,32 +71,30 @@ enum RawdeaPalette {
         return Int(hash % UInt32(avatarFills.count))
     }
 
-    // MARK: - Brand
+    // MARK: - Accent
 
+    // Selection and primary actions stay monochrome.
     static let accent = adaptive(
-        light: 0xB2394B,
-        dark: 0xC4505F
+        light: 0x000000,
+        dark: 0xF3F5F7
     )
 
     // Use on top of the accent fill.
-    // Light: white on Fresh Cut Red.
-    // Dark: charcoal on Soft Rose.
-
     static let onAccent = adaptive(
         light: 0xFFFFFF,
-        dark: 0xFFFFFF
+        dark: 0x101010
     )
 
-    static let softBlush = adaptive(
-        light: 0xF4DEDF,
-        dark: 0x30262B
+    /// Red for an active Boost and for something unread.
+    static let activityRed = adaptive(
+        light: 0xFF3040,
+        dark: 0xFF3040
     )
 
     // MARK: - Monochrome fill
 
     // Primary actions are charcoal in Light Mode and
-    // near-white in Dark Mode. The brand accent is kept
-    // for Projects and likes.
+    // near-white in Dark Mode.
 
     static let primaryFill = adaptive(
         light: 0x000000,
@@ -161,7 +159,7 @@ enum RawdeaPalette {
 
     // MARK: - Links
 
-    /// A Project name that opens the Project.
+    /// Every Project name, wherever it is shown.
     static let link = Color(uiColor: .link)
 
     // MARK: - Semantic status

@@ -51,15 +51,17 @@ struct FollowersView: View {
 
             NavigationLink(value: RawdeaPostRoute.author(person.id)) {
                 HStack(spacing: RawdeaSpacing.sm) {
-                    RawdeaInitialAvatar(name: name.isEmpty ? person.username : name)
+                    RawdeaInitialAvatar(name: person.username, colorName: name)
 
                     VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                        Text(name.isEmpty ? person.username : name)
+                        Text(person.username)
                             .font(RawdeaTypography.authorName)
                             .foregroundStyle(RawdeaPalette.primaryText)
-                        Text("@\(person.username)")
-                            .font(RawdeaTypography.metadata)
-                            .foregroundStyle(RawdeaPalette.secondaryText)
+                        if !name.isEmpty {
+                            Text(name)
+                                .font(RawdeaTypography.metadata)
+                                .foregroundStyle(RawdeaPalette.secondaryText)
+                        }
                     }
                 }
                 .frame(minHeight: RawdeaSpacing.minimumTouchTarget)

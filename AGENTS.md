@@ -28,6 +28,21 @@ The Moist folder name is historical. Do not rename it.
 - Leave existing concurrency warnings.
 - Commit and push only with Lin's approval. No AI attribution. Stage by path.
 
+## Project cards and headers
+- Cap the above-the-fold view at 4 to 5 elements so it scans in under three seconds:
+  1. Icon, title and stage badge. 2. One-line pitch. 3. Current milestone or latest update.
+  4. Category tag and last updated timestamp.
+- Use RawdeaProjectSummary. Put actions and details below it.
+
+## Full Project view (target; not all built)
+Answer why it exists, how it is evolving and how to engage, without a wall of text.
+1. Why: problem and origin (short), audience, 3 to 5 things it does today.
+2. Proof and links: media gallery; live product, beta, repository, design file, waitlist.
+3. Journey: updates newest first (progress, decisions, wins, blockers); Done, Working on,
+   Up next; releases if shipping.
+4. Credits: creator and collaborators with roles; stack and tools; start date and stats.
+5. Engagement: follow the Project; optional current ask; discussion on it or its updates.
+
 ## Tools
 - Graphify: query the code graph before broad file reads, and verify results against code
   (about 16% of edges are inferred; results cap near 20 nodes). It does not cover

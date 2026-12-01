@@ -34,7 +34,7 @@ enum RawdeaActivityFilter: String, CaseIterable {
     case likes
 
     var title: String {
-        rawValue.capitalized
+        self == .likes ? "Boosts" : rawValue.capitalized
     }
 }
 
@@ -145,8 +145,8 @@ struct RawdeaNotification: Identifiable, Decodable {
             return "started following \(project?.name ?? "your Project")"
 
         case .postLike:
-            guard let post else { return "liked your post" }
-            return "liked your \(post.kind.title.lowercased()) post"
+            guard let post else { return "boosted your post" }
+            return "boosted your \(post.kind.title.lowercased()) post"
 
         case .postComment:
             return isAnswer
@@ -259,7 +259,7 @@ struct RawdeaActivityGroup: Identifiable {
     var id: UUID { latest.id }
     var isRead: Bool { notifications.allSatisfy(\.isRead) }
 
-    /// "soe and 13 others" when several people liked one post.
+    /// "soe and 13 others" when several people boosted one post.
     var subject: String {
         let others = Set(notifications.map(\.actorId)).count - 1
         switch others {

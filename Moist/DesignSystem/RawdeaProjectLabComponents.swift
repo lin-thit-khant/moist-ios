@@ -58,6 +58,34 @@ struct RawdeaKindLabel: View {
     }
 }
 
+// MARK: - Stage marker
+
+/// "Moved to Shipped", outlined.
+struct RawdeaStageMarker: View {
+
+    let text: String
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Text("\(Image(systemName: "arrow.right.circle")) \(text)")
+            .font(RawdeaTypography.metadata.weight(.semibold))
+            .foregroundStyle(RawdeaPalette.primaryText)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, RawdeaSpacing.sm)
+            .padding(.vertical, RawdeaSpacing.xxs)
+            .overlay {
+                // A tall capsule would cut into wrapped text.
+                RoundedRectangle(cornerRadius: dynamicTypeSize.isAccessibilitySize
+                    ? RawdeaSpacing.cardRadius
+                    : 100)
+                    .strokeBorder(RawdeaPalette.primaryText)
+            }
+            .accessibilityLabel(text)
+    }
+}
+
 // MARK: - Stage
 
 /// Three segments: finished stages accented, the current one white
@@ -206,6 +234,8 @@ struct RawdeaStageTrack: View {
 struct RawdeaChip: View {
 
     let title: String
+    /// A Project name shown ahead of the title.
+    var projectName: String? = nil
     var symbol: String? = nil
     /// A name whose initial sits in a small circle.
     var avatar: String? = nil
@@ -226,7 +256,11 @@ struct RawdeaChip: View {
                     Image(systemName: symbol)
                         .accessibilityHidden(true)
                 }
-                Text(title)
+                if let projectName {
+                    Text("\(Text(projectName).bold().foregroundStyle(RawdeaPalette.link))\(title)")
+                } else {
+                    Text(title)
+                }
             }
             .font(RawdeaTypography.secondary.weight(isSelected ? .semibold : .regular))
             .foregroundStyle(RawdeaPalette.primaryText)

@@ -35,7 +35,7 @@ struct RawdeaActivityCard: View {
                 spacing: RawdeaSpacing.xxs
             ) {
 
-                Text("\(Text(group.subject).fontWeight(.semibold)) \(notification.action)")
+                Text("\(Text(group.subject).fontWeight(notification.isAboutProject ? .bold : .semibold).foregroundStyle(notification.isAboutProject ? RawdeaPalette.link : RawdeaPalette.primaryText)) \(notification.action)")
                     .font(RawdeaTypography.secondary)
                     .foregroundStyle(RawdeaPalette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -66,7 +66,7 @@ struct RawdeaActivityCard: View {
             } else if !group.isRead {
 
                 Circle()
-                    .fill(RawdeaPalette.accent)
+                    .fill(RawdeaPalette.activityRed)
                     .frame(width: RawdeaSpacing.xs, height: RawdeaSpacing.xs)
                     .padding(.top, RawdeaSpacing.xs)
                     .accessibilityHidden(true)

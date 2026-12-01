@@ -58,10 +58,11 @@ struct BlockedUsersView: View {
                             spacing: 4
                         ) {
 
-                            Text(user.displayName)
-                                .fontWeight(.semibold)
+                            Text(user.blockedUsername)
+                                .font(RawdeaTypography.authorName)
+                                .foregroundStyle(RawdeaPalette.primaryText)
 
-                            Text("@\(user.blockedUsername)")
+                            Text(user.displayName)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }

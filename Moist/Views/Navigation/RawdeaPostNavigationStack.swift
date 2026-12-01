@@ -101,62 +101,67 @@ struct RawdeaPostNavigationStack<Content: View>: View {
                     for: RawdeaPostRoute.self
                 ) { route in
 
-                    switch route {
+                    // Every pushed route gets the flat back button, from
+                    // its first frame.
+                    Group {
+                        switch route {
 
-                    case .author(let userId):
+                        case .author(let userId):
 
-                        AuthorProfileView(
-                            userId: userId
-                        )
+                            AuthorProfileView(
+                                userId: userId
+                            )
 
-                    case .discussion(let postId):
+                        case .discussion(let postId):
 
-                        PostDetailView(
-                            postId: postId
-                        )
+                            PostDetailView(
+                                postId: postId
+                            )
 
-                    case .project(let projectId):
+                        case .project(let projectId):
 
-                        ProjectRouteView(
-                            projectId: projectId
-                        )
+                            ProjectRouteView(
+                                projectId: projectId
+                            )
 
-                    case .savedPosts:
+                        case .savedPosts:
 
-                        SavedPostsView()
+                            SavedPostsView()
 
-                    case .following:
+                        case .following:
 
-                        FollowingView()
+                            FollowingView()
 
-                    case .followers:
+                        case .followers:
 
-                        FollowersView()
+                            FollowersView()
                         
-                    case .settings:
+                        case .settings:
 
-                        RawdeaSettingsView()
+                            RawdeaSettingsView()
 
-                    case .suggestions(let projectId):
+                        case .suggestions(let projectId):
 
-                        SuggestionListView(
-                            scope: .review(projectId: projectId)
-                        )
+                            SuggestionListView(
+                                scope: .review(projectId: projectId)
+                            )
 
-                    case .contributors(let projectId):
+                        case .contributors(let projectId):
 
-                        ContributorsView(projectId: projectId)
+                            ContributorsView(projectId: projectId)
 
-                    case .invitation(let projectId):
+                        case .invitation(let projectId):
 
-                        ContributorInviteView(projectId: projectId)
+                            ContributorInviteView(projectId: projectId)
 
-                    case .mySuggestions(let projectId):
+                        case .mySuggestions(let projectId):
 
-                        SuggestionListView(
-                            scope: .mine(projectId: projectId)
-                        )
+                            SuggestionListView(
+                                scope: .mine(projectId: projectId)
+                            )
+                        }
                     }
+                    .rawdeaFlatBackButton()
                 }
         }
         .onChange(of: rootRequest) { _, _ in

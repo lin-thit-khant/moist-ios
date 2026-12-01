@@ -18,13 +18,6 @@ enum RawdeaTypography {
         weight: .bold
     )
 
-    // Rawdea's name at the top of Home.
-    static let wordmark: Font = .system(
-        .title3,
-        design: .default,
-        weight: .heavy
-    )
-
     static let sectionTitle: Font = .system(
         .headline,
         design: .default,
@@ -33,6 +26,13 @@ enum RawdeaTypography {
 
     /// The small chevron between a person and their Project.
     static let headerChevron: Font = .system(size: 8, weight: .semibold)
+
+    /// Lifts that chevron from the baseline to the middle of the line.
+    static let headerChevronLift: CGFloat = 1.5
+
+    // A username is always semibold primary text, and a Project name
+    // bold link text, wherever either is shown. Only size may differ.
+    static let projectName: Font = .subheadline.weight(.bold)
 
     static let authorName: Font = .system(
         .subheadline,
@@ -70,6 +70,9 @@ enum RawdeaSpacing {
 
     static let screenInset: CGFloat = 16
 
+    // Post rows sit a little closer to the sides.
+    static let feedInset: CGFloat = 10
+
     static let cardPadding: CGFloat = 16
 
     // How far a two-line header name's target reaches past its text.
@@ -86,8 +89,8 @@ enum RawdeaSpacing {
     static let minimumTouchTarget: CGFloat = 44
 
     // Avatar column beside a post in a feed.
-    static let avatarColumn: CGFloat = 40
+    static let avatarColumn: CGFloat = 48
 
     // Where a feed divider starts: inset, avatar and gap.
-    static let feedDividerInset: CGFloat = 68
+    static let feedDividerInset: CGFloat = 70
 }

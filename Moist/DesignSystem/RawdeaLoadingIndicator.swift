@@ -244,11 +244,11 @@ private enum CellLogo {
 
     private static let center = CGPoint(x: 530, y: 536)
 
-    private static let membraneColor = color(0xE6B6B2)
-    private static let cytoplasmColor = color(0xB2394C)
-    private static let nucleusColor = color(0xEFBDBD)
-    private static let smallDotColor = color(0xEFB0AF)
-    private static let largeDotColor = color(0x7C2033)
+    private static let membraneColor = color(0xD4D4D8)
+    private static let cytoplasmColor = color(0x3A3A3C)
+    private static let nucleusColor = color(0xE5E5EA)
+    private static let smallDotColor = color(0xC7C7CC)
+    private static let largeDotColor = color(0x000000)
 
     private static let membrane = Path { path in
         path.move(to: CGPoint(x: 492, y: 164))

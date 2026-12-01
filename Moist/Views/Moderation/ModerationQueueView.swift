@@ -169,6 +169,7 @@ struct ModerationQueueView: View {
                                 ModerationReportDetailView(
                                     reportId: report.id
                                 )
+                                    .rawdeaFlatBackButton()
 
                             } label: {
 

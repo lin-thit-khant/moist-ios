@@ -86,7 +86,7 @@ struct NotificationsView: View {
                     symbol: "bell",
                     title: "Nothing new yet",
                     message:
-                        "Answers, Project changes, likes and new followers appear here."
+                        "Answers, Project changes, boosts and new followers appear here."
                 )
                 .listRowSeparator(.hidden)
                 .listRowBackground(

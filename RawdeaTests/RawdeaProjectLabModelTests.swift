@@ -68,38 +68,6 @@ final class RawdeaProjectLabModelTests: XCTestCase {
         )
     }
 
-    func testFollowedRowCountsOnlyWhatIsNew() {
-
-        let row = FollowedProjectRow(
-            project: project(stage: .inProgress, movedOn: 5),
-            posts: [post(4, kind: .decision), post(2)],
-            lastSeen: date(3)
-        )
-
-        XCTAssertEqual(row.newCount, 2)
-        XCTAssertEqual(row.summary, "Moved to In progress")
-
-        let seen = FollowedProjectRow(
-            project: project(stage: .early, movedOn: 1),
-            posts: [post(4, kind: .question)],
-            lastSeen: date(9)
-        )
-
-        XCTAssertEqual(seen.newCount, 0)
-        XCTAssertEqual(seen.summary, "Question: Day 4")
-    }
-
-    func testFollowedRowCapsTheNewCount() {
-
-        let row = FollowedProjectRow(
-            project: project(stage: .early, movedOn: 1),
-            posts: (2...11).map { post($0) },
-            lastSeen: nil
-        )
-
-        XCTAssertEqual(row.newCountText, "9+")
-    }
-
     func testLikesOnOnePostShareARow() {
 
         let post = UUID()
@@ -119,27 +87,16 @@ final class RawdeaProjectLabModelTests: XCTestCase {
         XCTAssertEqual(groups.first?.subject, "Someone and 1 other")
     }
 
-    func testStageRowsSitByDateWithinLoadedPosts() throws {
+    func testAChangesOwnPostIsNotListedTwice() {
 
-        func row(day: Int) -> HomeStageRow {
-            HomeStageRow(
-                id: UUID(), toStage: .shipped, createdAt: date(day),
-                project: .init(id: projectId, name: "Lab", userId: UUID(), owner: nil)
-            )
-        }
-        let newer = post(6)
-        let older = post(4)
-        let between = row(day: 5)
-        let early = row(day: 1)
+        var auto = post(3)
+        auto.stageEvents = [PostStageEvent(toStage: .shipped, autoPost: true)]
 
-        let paged = HomeFeedItem.merge(
-            posts: [newer, older], stages: [between, early], hasMore: true
+        let groups = ProjectTimeline.groups(
+            posts: [auto, post(2)], events: [], currentStage: .shipped
         )
-        XCTAssertEqual(paged.map(\.id), [newer.id, between.id, older.id])
 
-        let all = HomeFeedItem.merge(
-            posts: [newer, older], stages: [between, early], hasMore: false
-        )
-        XCTAssertEqual(all.last?.id, early.id)
+        XCTAssertEqual(groups.flatMap(\.items).count, 1)
+        XCTAssertEqual(auto.stageEvent?.marker, "Moved to Shipped")
     }
 }

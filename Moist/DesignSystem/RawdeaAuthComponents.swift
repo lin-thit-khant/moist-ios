@@ -42,6 +42,7 @@ struct RawdeaAuthLegalLink: View {
         NavigationLink {
 
             SafetyInformationView()
+                .rawdeaFlatBackButton()
 
         } label: {
 

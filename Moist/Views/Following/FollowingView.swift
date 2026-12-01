@@ -115,14 +115,17 @@ struct FollowingView: View {
                                 spacing: RawdeaSpacing.sm
                             ) {
 
-                                RawdeaInitialAvatar(name: name)
+                                RawdeaInitialAvatar(
+                                    name: profile.username,
+                                    colorName: name
+                                )
 
                                 VStack(
                                     alignment: .leading,
                                     spacing: RawdeaSpacing.xxs
                                 ) {
 
-                                    Text(name)
+                                    Text(profile.username)
                                     .font(
                                         RawdeaTypography.authorName
                                     )
@@ -130,7 +133,7 @@ struct FollowingView: View {
                                         RawdeaPalette.primaryText
                                     )
 
-                                    Text("@\(profile.username)")
+                                    Text(name)
                                         .font(
                                             RawdeaTypography.metadata
                                         )

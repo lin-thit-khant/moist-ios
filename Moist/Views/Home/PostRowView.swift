@@ -57,7 +57,7 @@ struct PostRowView: View {
         onUnsave: (() -> Void)? = nil,
         isUnsaveDisabled: Bool = false,
         isUnsaving: Bool = false,
-        horizontalInset: CGFloat = RawdeaSpacing.screenInset,
+        horizontalInset: CGFloat = RawdeaSpacing.feedInset,
         showsProjectLink: Bool = true,
         isReader: Bool = false,
         isTimeline: Bool = false
@@ -206,11 +206,24 @@ struct PostRowView: View {
         // screen's already-loaded post.
         .task(id: post.id) {
 
-            guard showsDiscussionLink else {
+            guard showsDiscussionLink, !isTimeline else {
                 return
             }
 
             await actions.load(postId: post.id)
+        }
+
+        // A refetched count already holds the viewer's like.
+        .onChange(of: post.likeCount) {
+            guard showsDiscussionLink, !isTimeline else {
+                return
+            }
+
+            actions.countWasRefetched()
+
+            Task {
+                await actions.load(postId: post.id)
+            }
         }
 
         // Recheck after returning from a
@@ -315,47 +328,55 @@ struct PostRowView: View {
                 threadAvatar
             }
 
-            VStack(alignment: .leading, spacing: 0) {
+            // One gap between every line, whatever the post holds.
+            VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
 
                 threadHeader
 
-                RawdeaKindLabel(post: post)
-                    .padding(.top, RawdeaSpacing.xxs)
+                stageMarker
 
-                postContent
+                if !post.isAutoStagePost {
+
+                    RawdeaKindLabel(post: post)
+
+                    postContent
+                }
 
                 hiddenLabel
 
                 if showsDiscussionLink {
 
+                    // The 44 pt targets reach into the gaps, so the
+                    // symbols sit as close as the lines above.
                     postActions
+                        .padding(.vertical, -RawdeaSpacing.sm)
 
                     actionError
                 }
             }
         }
         .padding(.horizontal, horizontalInset)
-        .padding(.top, RawdeaSpacing.sm)
-        .padding(.bottom, RawdeaSpacing.xxs)
+        .padding(.vertical, RawdeaSpacing.sm)
     }
 
     // Inside a Project timeline the date and rail are drawn by the
-    // Project screen. Counts are text; actions are in the menu.
+    // Project screen, with no buttons. Options are in the
+    // long-press menu.
     private var timelineLayout: some View {
 
-        VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+        VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
 
-            RawdeaKindLabel(post: post)
+            // The Project screen draws a stage change's marker.
+            if !post.isAutoStagePost {
 
-            postContent
+                RawdeaKindLabel(post: post)
+
+                postContent
+            }
 
             hiddenLabel
-
-            Text("\(counted(post.likeCount, "like"))   \(counted(post.replyCount, post.kind == .question ? "answer" : "reply"))")
-                .font(RawdeaTypography.metadata)
-                .foregroundStyle(RawdeaPalette.secondaryText)
-                .padding(.bottom, RawdeaSpacing.sm)
         }
+        .padding(.bottom, RawdeaSpacing.sm)
         .contentShape(Rectangle())
         .contextMenu {
             if showsOptions {
@@ -396,20 +417,13 @@ struct PostRowView: View {
     // uses the names beside it.
     private var threadAvatar: some View {
 
-        Group {
-            if let project = linkedProject {
-                RawdeaProjectAvatar(name: project.name)
-            } else {
-                RawdeaInitialAvatar(name: authorName)
-            }
-        }
+        RawdeaInitialAvatar(
+            name: post.author?.username ?? authorName,
+            colorName: authorName
+        )
         .contentShape(Rectangle())
         .onTapGesture {
-            if let project = linkedProject {
-                openPostRoute?(.project(project.id))
-            } else {
-                openPostRoute?(.author(post.userId))
-            }
+            openPostRoute?(.author(post.userId))
         }
         .accessibilityHidden(true)
     }
@@ -452,10 +466,11 @@ struct PostRowView: View {
                     // Points from the person to their Project.
                     Image(systemName: "chevron.right")
                         .font(RawdeaTypography.headerChevron)
+                        .offset(y: -RawdeaTypography.headerChevronLift)
                         .foregroundStyle(RawdeaPalette.secondaryText)
 
                     Text(project.name)
-                        .font(RawdeaTypography.secondary.weight(.bold))
+                        .font(RawdeaTypography.projectName)
                         .foregroundStyle(RawdeaPalette.link)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .multilineTextAlignment(.leading)
@@ -597,6 +612,36 @@ struct PostRowView: View {
         }
     }
 
+    // MARK: - Stage change
+
+    @ViewBuilder
+    private var stageMarker: some View {
+
+        if let event = post.stageEvent {
+
+            if showsDiscussionLink {
+
+                routedPostControl(
+                    to: .discussion(post.id)
+                ) {
+
+                    PostDetailView(
+                        postId: post.id
+                    )
+
+                } label: {
+
+                    RawdeaStageMarker(text: event.marker)
+                }
+                .accessibilityHint("Opens Discussion")
+
+            } else {
+
+                RawdeaStageMarker(text: event.marker)
+            }
+        }
+    }
+
     // MARK: - Post content
 
     @ViewBuilder
@@ -622,15 +667,15 @@ struct PostRowView: View {
                     )
                     .frame(
                         maxWidth: .infinity,
-                        minHeight:
-                            RawdeaSpacing.minimumTouchTarget,
                         alignment: .topLeading
                     )
                     .fixedSize(
                         horizontal: false,
                         vertical: true
                     )
+                    .padding(.vertical, RawdeaSpacing.xxs)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -RawdeaSpacing.xxs)
             }
             .accessibilityLabel(
                 "Post by \(authorName). \(post.content)"
@@ -661,9 +706,9 @@ struct PostRowView: View {
 
     private var postActions: some View {
 
-        HStack(spacing: RawdeaSpacing.xxs) {
+        HStack(spacing: RawdeaSpacing.xl) {
 
-            HStack(spacing: -RawdeaSpacing.xs) {
+            HStack(spacing: RawdeaSpacing.xxs) {
                 likeButton
                 countText(shownLikeCount)
             }
@@ -674,20 +719,21 @@ struct PostRowView: View {
 
             Spacer(minLength: 0)
         }
-        // Line the first symbol up with the post text.
-        .padding(.leading, -RawdeaSpacing.sm)
         .accessibilityElement(children: .contain)
     }
 
+    // Zero shows nothing and takes no space, so the gaps stay even.
+    @ViewBuilder
     private func countText(_ count: Int) -> some View {
-        Text(count.formatted())
-            .font(RawdeaTypography.metadata)
-            .foregroundStyle(actions.isLiked
-                ? RawdeaPalette.accent
-                : RawdeaPalette.secondaryText)
-            .rawdeaLikeCount(count, isLiked: actions.isLiked)
-            .padding(.trailing, RawdeaSpacing.xs)
-            .accessibilityLabel(count == 1 ? "1 like" : "\(count) likes")
+        if count > 0 {
+            Text(count.formatted())
+                .font(RawdeaTypography.metadata)
+                .foregroundStyle(actions.isLiked
+                    ? RawdeaPalette.activityRed
+                    : RawdeaPalette.primaryText)
+                .rawdeaLikeCount(count, isLiked: actions.isLiked)
+                .accessibilityLabel(count == 1 ? "1 boost" : "\(count) boosts")
+        }
     }
 
     // The fetched count, moved by a change made on this row.
@@ -730,8 +776,8 @@ struct PostRowView: View {
         .disabled(likeActionIsDisabled)
         .accessibilityLabel(
             actions.isLiked
-            ? "Unlike post"
-            : "Like post"
+            ? "Remove boost"
+            : "Boost post"
         )
         .accessibilityAddTraits(
             actions.isLiked ? .isSelected : []
@@ -753,22 +799,19 @@ struct PostRowView: View {
         } label: {
 
             HStack(spacing: RawdeaSpacing.xxs) {
-                Image(systemName: "bubble.left")
+                Image(systemName: "bubble")
                     .font(.body)
                     .dynamicTypeSize(...Self.largestSymbolSize)
                     .accessibilityHidden(true)
-                Text(post.kind == .question
-                    ? counted(post.replyCount, "answer")
-                    : post.replyCount.formatted())
-                    .font(RawdeaTypography.metadata)
+                if post.replyCount > 0 {
+                    Text(post.kind == .question
+                        ? counted(post.replyCount, "answer")
+                        : post.replyCount.formatted())
+                        .font(RawdeaTypography.metadata)
+                }
             }
-                .foregroundStyle(RawdeaPalette.secondaryText)
-                .padding(.horizontal, RawdeaSpacing.xs)
-                .frame(
-                    minWidth: RawdeaSpacing.minimumTouchTarget,
-                    minHeight: RawdeaSpacing.minimumTouchTarget
-                )
-                .contentShape(Rectangle())
+                .foregroundStyle(RawdeaPalette.primaryText)
+                .rawdeaActionTarget()
         }
         .accessibilityLabel(
             "Open discussion and comments, \(counted(post.replyCount, post.kind == .question ? "answer" : "reply"))"
@@ -810,11 +853,7 @@ struct PostRowView: View {
                     : "bookmark")
                     .font(.system(.body, weight: .regular))
                     .dynamicTypeSize(...Self.largestSymbolSize)
-                    .foregroundStyle(
-                        displayedBookmarkState
-                        ? RawdeaPalette.primaryText
-                        : RawdeaPalette.secondaryText
-                    )
+                    .foregroundStyle(RawdeaPalette.primaryText)
                     .accessibilityHidden(true)
             }
         }
@@ -842,28 +881,22 @@ struct PostRowView: View {
         @ViewBuilder symbol: () -> some View
     ) -> some View {
 
-        ZStack {
-
-            // The symbol stays in place while loading so the
-            // like spring has a view to animate.
-            symbol()
-                .opacity(loading ? 0 : (disabled ? 0.5 : 1))
-                .animation(
-                    reduceMotion && fades ? .easeInOut(duration: 0.2) : nil,
-                    value: loading
-                )
-
-            if loading {
-
-                ProgressView()
-                    .accessibilityHidden(true)
+        // The symbol stays in place while loading so the
+        // like spring has a view to animate.
+        symbol()
+            .opacity(loading ? 0 : (disabled ? 0.5 : 1))
+            .animation(
+                reduceMotion && fades ? .easeInOut(duration: 0.2) : nil,
+                value: loading
+            )
+            // An overlay, so the spinner never widens the row.
+            .overlay {
+                if loading {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                }
             }
-        }
-        .frame(
-            minWidth: RawdeaSpacing.minimumTouchTarget,
-            minHeight: RawdeaSpacing.minimumTouchTarget
-        )
-        .contentShape(Rectangle())
+            .rawdeaActionTarget()
     }
 
     // MARK: - Post options
@@ -883,7 +916,9 @@ struct PostRowView: View {
 
         var options: [PostOption] = []
 
-        if let onEdit {
+        // A stage change's post has no words to edit and stays
+        // with its Project.
+        if let onEdit, !post.isAutoStagePost {
             options.append(PostOption(
                 title: "Edit Post",
                 symbol: "pencil",
@@ -891,7 +926,7 @@ struct PostRowView: View {
             ))
         }
 
-        if let onMove {
+        if let onMove, !post.isAutoStagePost {
             options.append(PostOption(
                 title: "Move to Project",
                 symbol: "folder",
@@ -993,6 +1028,7 @@ struct PostRowView: View {
 
             NavigationLink {
                 destination()
+                    .rawdeaFlatBackButton()
             } label: {
                 label()
             }

@@ -15,7 +15,7 @@ struct PostOption: Identifiable {
     var id: String { title }
 }
 
-/// A short bottom sheet of post actions.
+/// A short bottom sheet of actions: white boxes on grey.
 struct PostOptionsSheet: View {
 
     let options: [PostOption]
@@ -47,7 +47,7 @@ struct PostOptionsSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
-        .presentationBackground(RawdeaPalette.canvas)
+        .presentationBackground(RawdeaPalette.surface)
     }
 
     private func row(_ option: PostOption) -> some View {
@@ -73,7 +73,7 @@ struct PostOptionsSheet: View {
             .padding(.vertical, RawdeaSpacing.xs)
             .frame(minHeight: Self.rowHeight)
             .background(
-                RawdeaPalette.surface,
+                RawdeaPalette.canvas,
                 in: RoundedRectangle(cornerRadius: RawdeaSpacing.cardRadius)
             )
             .contentShape(Rectangle())

@@ -48,6 +48,8 @@ struct MovePostToProjectView: View {
                         } label: {
                             HStack {
                                 Text(project.name)
+                                    .bold()
+                                    .foregroundStyle(RawdeaPalette.link)
                                 Spacer()
                                 
                                 if post.projectId == project.id {

@@ -288,8 +288,8 @@ struct RawdeaAuthFormView: View {
         // Prevent leaving an in-progress
         // authentication request.
 
-        .navigationBarBackButtonHidden(
-            authViewModel.isLoading
+        .rawdeaFlatBackButton(
+            isHidden: authViewModel.isLoading
         )
 
         .onAppear {

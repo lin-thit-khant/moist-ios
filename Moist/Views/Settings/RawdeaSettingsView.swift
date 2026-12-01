@@ -175,6 +175,7 @@ struct RawdeaSettingsView: View {
             NavigationLink {
 
                 BlockedUsersView()
+                    .rawdeaFlatBackButton()
 
             } label: {
 
@@ -192,6 +193,7 @@ struct RawdeaSettingsView: View {
             NavigationLink {
 
                 SafetyCenterView()
+                    .rawdeaFlatBackButton()
 
             } label: {
 
@@ -214,6 +216,7 @@ struct RawdeaSettingsView: View {
             NavigationLink {
 
                 ModerationQueueView()
+                    .rawdeaFlatBackButton()
 
             } label: {
 
@@ -229,6 +232,7 @@ struct RawdeaSettingsView: View {
             NavigationLink {
 
                 ModerationSafetyInboxView()
+                    .rawdeaFlatBackButton()
 
             } label: {
 
@@ -299,8 +303,8 @@ struct RawdeaSettingsView: View {
                 )
 
                 preferenceToggle(
-                    "Likes",
-                    detail: "When someone likes your post",
+                    "Boosts",
+                    detail: "When someone boosts your post",
                     value: \.likes
                 )
 
@@ -364,7 +368,9 @@ struct RawdeaSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(RawdeaPalette.accent)
+        // The standard switch green; a monochrome track would hide
+        // the knob in Dark Mode.
+        .tint(.green)
         .disabled(isSavingPreferences)
         .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
         .listRowBackground(RawdeaPalette.canvas)
@@ -511,6 +517,7 @@ struct RawdeaSettingsView: View {
                 NavigationLink {
 
                     SafetyInformationView()
+                        .rawdeaFlatBackButton()
 
                 } label: {
 
@@ -539,7 +546,7 @@ struct RawdeaSettingsView: View {
                 : RawdeaTypography.body)
             .foregroundStyle(
                 isDestructive
-                ? RawdeaPalette.accent
+                ? RawdeaPalette.danger
                 : RawdeaPalette.primaryText
             )
             .multilineTextAlignment(.leading)

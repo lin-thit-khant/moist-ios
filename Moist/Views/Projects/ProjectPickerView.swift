@@ -304,9 +304,9 @@ struct ProjectPickerView: View {
                     .accessibilityHidden(true)
 
                 Text(project.name)
-                    .font(RawdeaTypography.body)
+                    .font(.body.weight(.bold))
                     .foregroundStyle(
-                        RawdeaPalette.primaryText
+                        RawdeaPalette.link
                     )
                     .fixedSize(
                         horizontal: false,

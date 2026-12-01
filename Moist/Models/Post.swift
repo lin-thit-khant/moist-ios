@@ -40,6 +40,15 @@ struct Post: Identifiable, Codable {
     var likes: [PostCount]? = nil
     var replies: [PostCount]? = nil
     
+    /// The stage changes this post announces.
+    var stageEvents: [PostStageEvent]? = nil
+
+    var stageEvent: PostStageEvent? { stageEvents?.first }
+
+    /// The database wrote this post for a stage change, so the
+    /// marker says all of it.
+    var isAutoStagePost: Bool { stageEvent?.autoPost == true }
+
     var likeCount: Int { likes?.first?.count ?? 0 }
     var replyCount: Int { replies?.first?.count ?? 0 }
     
@@ -59,6 +68,29 @@ struct Post: Identifiable, Codable {
         case cycle
         case likes
         case replies
+        case stageEvents = "stage_events"
+    }
+}
+
+struct PostStageEvent: Codable {
+    let toStage: ProjectStage
+    var cycle: Int? = nil
+    var startsCycle: Bool? = nil
+    var cycleName: String? = nil
+    var autoPost: Bool? = nil
+
+    var marker: String {
+        startsCycle == true
+            ? "Started \(ProjectCycle.title(cycle ?? 1, name: cycleName))"
+            : "Moved to \(toStage.title)"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case toStage = "to_stage"
+        case cycle
+        case startsCycle = "starts_cycle"
+        case cycleName = "cycle_name"
+        case autoPost = "auto_post"
     }
 }
 

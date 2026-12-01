@@ -42,6 +42,7 @@ struct SafetyCenterView: View {
                 NavigationLink {
 
                     SafetyInformationView()
+                        .rawdeaFlatBackButton()
 
                 } label: {
 

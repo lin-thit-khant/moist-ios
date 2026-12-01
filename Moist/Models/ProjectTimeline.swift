@@ -51,7 +51,10 @@ enum ProjectTimeline {
         }
 
         // Rank 1 sits above rank 0 at the same moment.
-        var entries: [(date: Date, rank: Int, item: Item)] = posts.map { post in
+        // A post the database wrote for a change is that change.
+        var entries: [(date: Date, rank: Int, item: Item)] = posts
+            .filter { !$0.isAutoStagePost }
+            .map { post in
             if let date = announced[post.id] {
                 return (date, 1, .post(post))
             }

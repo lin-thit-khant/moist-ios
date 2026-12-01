@@ -41,9 +41,9 @@ struct RawdeaMainTabView: View {
     // .create is never stored as the selection.
     @State private var selectedTab: RawdeaTab = .home
 
-    // Home feed state survives tab changes.
-    @State private var selectedHomeFeed:
-        RawdeaHomeFeed = .all
+    @State private var isMenuOpen = false
+    // A menu choice, opened by the Home stack.
+    @State private var menuRoute: RawdeaPostRoute?
 
     @State private var pendingPublishedPostID: UUID?
     @State private var publishedPostID: UUID?
@@ -54,6 +54,9 @@ struct RawdeaMainTabView: View {
 
     @Environment(\.scenePhase)
     private var scenePhase
+
+    @Environment(\.colorScheme)
+    private var colorScheme
 
     // Each increase returns that tab to its first screen.
     @State private var rootRequests: [RawdeaTab: Int] = [:]
@@ -91,77 +94,88 @@ struct RawdeaMainTabView: View {
 
     var body: some View {
 
-        // The system tab bar: Liquid Glass on iOS 26 and later.
-        TabView(selection: tabSelection) {
+        RawdeaSideMenuContainer(
+            isOpen: $isMenuOpen,
+            onSelect: { menuRoute = $0 }
+        ) {
 
-            // HOME
+            // The system tab bar: Liquid Glass on iOS 26 and later.
+            TabView(selection: tabSelection) {
 
-            RawdeaPostNavigationStack(rootRequest: rootRequests[.home, default: 0]) {
+                // HOME
 
-                HomeView(
-                    feedViewModel: feedViewModel,
-                    selectedFeed: $selectedHomeFeed,
-                    publishedPostID: $publishedPostID,
-                    pendingPublishedPostID: pendingPublishedPostID,
-                    onCreatePost: {
-                        composeRequest = ComposeRequest(project: nil)
-                    },
-                    onExplore: { selectedTab = .explore }
-                )
-            }
-            .tint(RawdeaPalette.primaryText)
-            .tabItem { Label("Home", systemImage: "house") }
-            .tag(RawdeaTab.home)
+                RawdeaPostNavigationStack(rootRequest: rootRequests[.home, default: 0]) {
 
-            // EXPLORE
+                    HomeView(
+                        feedViewModel: feedViewModel,
+                        publishedPostID: $publishedPostID,
+                        menuRoute: $menuRoute,
+                        pendingPublishedPostID: pendingPublishedPostID,
+                        onCreatePost: {
+                            composeRequest = ComposeRequest(project: nil)
+                        }
+                    )
+                }
+                .tint(RawdeaPalette.primaryText)
+                .tabItem { tabIcon("house", "Home", .home) }
+                .tag(RawdeaTab.home)
 
-            RawdeaPostNavigationStack(rootRequest: rootRequests[.explore, default: 0]) {
+                // EXPLORE
 
-                DiscoveryView()
-            }
-            .tint(RawdeaPalette.primaryText)
-            .tabItem { Label("Explore", systemImage: "magnifyingglass") }
-            .tag(RawdeaTab.explore)
+                RawdeaPostNavigationStack(rootRequest: rootRequests[.explore, default: 0]) {
 
-            // CREATE ACTION
-            //
-            // This is a placeholder destination.
-            // The selection binding intercepts taps
-            // and opens Compose instead.
-            //
-            // It must not become selected.
+                    DiscoveryView()
+                }
+                .tint(RawdeaPalette.primaryText)
+                .tabItem { tabIcon("magnifyingglass", "Explore", .explore, filled: "magnifyingglass") }
+                .tag(RawdeaTab.explore)
 
-            Color.clear
-                .tabItem { Label("Create", systemImage: "plus") }
-                .tag(RawdeaTab.create)
+                // CREATE ACTION
+                //
+                // This is a placeholder destination.
+                // The selection binding intercepts taps
+                // and opens Compose instead.
+                //
+                // It must not become selected.
 
-            // ACTIVITY
+                Color.clear
+                    .tabItem { tabIcon("plus.square", "Create", .create) }
+                    .tag(RawdeaTab.create)
 
-            RawdeaPostNavigationStack(rootRequest: rootRequests[.activity, default: 0]) {
+                // ACTIVITY
 
-                NotificationsView(
-                    viewModel: notificationsViewModel
-                )
-            }
-            .tint(RawdeaPalette.primaryText)
-            .tabItem { Label("Activity", systemImage: "bell") }
-            .badge(notificationsViewModel.unreadCount)
-            .tag(RawdeaTab.activity)
+                RawdeaPostNavigationStack(rootRequest: rootRequests[.activity, default: 0]) {
+
+                    NotificationsView(
+                        viewModel: notificationsViewModel
+                    )
+                }
+                .tint(RawdeaPalette.primaryText)
+                .tabItem {
+                    if notificationsViewModel.unreadCount > 0 {
+                        unreadActivityIcon
+                    } else {
+                        tabIcon("bell", "Activity", .activity)
+                    }
+                }
+                .tag(RawdeaTab.activity)
             
-            // PROFILE
+                // PROFILE
 
-            RawdeaPostNavigationStack(rootRequest: rootRequests[.profile, default: 0]) {
+                RawdeaPostNavigationStack(rootRequest: rootRequests[.profile, default: 0]) {
 
-                ProfileView(
-                    isSelected: selectedTab == .profile
-                )
+                    ProfileView(
+                        isSelected: selectedTab == .profile
+                    )
+                }
+                .tint(RawdeaPalette.primaryText)
+                .tabItem { tabIcon("person", "Profile", .profile) }
+                .tag(RawdeaTab.profile)
             }
             .tint(RawdeaPalette.primaryText)
-            .tabItem { Label("Profile", systemImage: "person") }
-            .tag(RawdeaTab.profile)
         }
-        .tint(RawdeaPalette.accent)
         .environmentObject(authViewModel)
+        .environment(\.rawdeaOpenMenu, { isMenuOpen = true })
         .environment(\.rawdeaOpenExplore, { selectedTab = .explore })
         .environment(\.rawdeaCreatePost, { composeRequest = ComposeRequest(project: nil) })
         .environment(\.rawdeaCreatePostInProject, { project in
@@ -219,6 +233,62 @@ struct RawdeaMainTabView: View {
         }
     }
 
+    // MARK: - Tab icons
+
+    /// An outline, filled only on the selected tab. The tab bar would
+    /// otherwise fill every symbol. `filled` names the selected symbol
+    /// where there is no ".fill" one.
+    private func tabIcon(
+        _ symbol: String,
+        _ title: String,
+        _ tab: RawdeaTab,
+        filled: String? = nil
+    ) -> some View {
+        Image(systemName: selectedTab == tab ? filled ?? "\(symbol).fill" : symbol)
+            .environment(\.symbolVariants, .none)
+            .accessibilityLabel(title)
+    }
+
+    // The system badge is much larger than a dot, and the badged
+    // bell symbol puts its dot on the bell, so the dot is drawn
+    // beside it.
+    private var unreadActivityIcon: some View {
+        Image(uiImage: Self.unreadBell(
+            filled: selectedTab == .activity,
+            style: colorScheme == .dark ? .dark : .light
+        ))
+        .accessibilityLabel("Activity, unread")
+    }
+
+    /// The bell with a red dot beside its top corner. Original
+    /// colors keep the dot red, so the appearance is passed in.
+    static func unreadBell(
+        filled: Bool,
+        style: UIUserInterfaceStyle
+    ) -> UIImage {
+        let dot: CGFloat = 6
+        let symbol = UIImage(
+            systemName: filled ? "bell.fill" : "bell",
+            withConfiguration: UIImage.SymbolConfiguration(
+                pointSize: 17, weight: .medium, scale: .large
+            )
+        ) ?? UIImage()
+        let size = symbol.size
+        let traits = UITraitCollection(userInterfaceStyle: style)
+
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            symbol
+                .withTintColor(UIColor.label.resolvedColor(with: traits))
+                .draw(at: .zero)
+            UIColor.systemRed.resolvedColor(with: traits).setFill()
+            // Close to the bell's shoulder without touching it.
+            UIBezierPath(ovalIn: CGRect(
+                x: size.width - dot - 1, y: 1, width: dot, height: dot
+            )).fill()
+        }
+        .withRenderingMode(.alwaysOriginal)
+    }
+
     // MARK: - Successful publication
 
     private func handlePublishedPost(_ post: Post) {
@@ -229,9 +299,7 @@ struct RawdeaMainTabView: View {
 
         pendingPublishedPostID = post.id
 
-        // Required by Specification v1.1:
-        // return to Home → All Posts.
-        selectedHomeFeed = .all
+        // Return to the top of Home.
         rootRequests[.home, default: 0] += 1
         selectedTab = .home
     }

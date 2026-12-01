@@ -91,7 +91,8 @@ struct RawdeaProjectChip: View {
 
     var body: some View {
         RawdeaChip(
-            title: "\(project.name) · \(status)",
+            title: " · \(status)",
+            projectName: project.name,
             avatar: project.name,
             isSelected: false
         ) {

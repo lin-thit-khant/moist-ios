@@ -13,7 +13,7 @@ import Combine
 final class PostRowActionsViewModel: ObservableObject {
 
     @Published private(set) var isLiked = false
-    /// The Like state when first loaded, matching the fetched count.
+    /// The Like state that the fetched count already includes.
     private(set) var initiallyLiked: Bool?
     @Published private(set) var isBookmarked = false
 
@@ -80,6 +80,11 @@ final class PostRowActionsViewModel: ObservableObject {
         }
     }
 
+    /// The next load sets the state the new count includes.
+    func countWasRefetched() {
+        initiallyLiked = nil
+    }
+
     // MARK: - Like
 
     func toggleLike(postId: UUID) async {
@@ -111,7 +116,7 @@ final class PostRowActionsViewModel: ObservableObject {
         } catch {
 
             errorMessage =
-                "Couldn't update Like. \(error.localizedDescription)"
+                "Couldn't update Boost. \(error.localizedDescription)"
         }
     }
 

@@ -33,8 +33,8 @@ struct ContributedToSection: View {
                             RawdeaProjectAvatar(name: item.projectName)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(item.projectName)
-                                    .font(RawdeaTypography.authorName)
-                                    .foregroundStyle(RawdeaPalette.primaryText)
+                                    .font(RawdeaTypography.projectName)
+                                    .foregroundStyle(RawdeaPalette.link)
                                 Text(item.detail)
                                     .font(RawdeaTypography.metadata)
                                     .foregroundStyle(RawdeaPalette.secondaryText)

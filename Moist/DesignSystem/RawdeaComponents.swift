@@ -13,7 +13,7 @@ struct RawdeaInitialAvatar: View {
     /// The display name, where `name` is a username. It picks the colour.
     var colorName: String? = nil
     var size: CGFloat = RawdeaSpacing.avatarColumn
-    var font: Font = RawdeaTypography.authorName
+    var font: Font = RawdeaTypography.sectionTitle
 
     var body: some View {
         Text(String(name.first(where: \.isLetter) ?? "?").uppercased())
