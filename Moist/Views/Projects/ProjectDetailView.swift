@@ -69,6 +69,9 @@ struct ProjectDetailView: View {
     @Environment(\.rawdeaCreatePostInProject) private var createPostInProject
     @Environment(\.rawdeaOpenPostRoute) private var openPostRoute
 
+    @ScaledMetric(relativeTo: .footnote)
+    private var filterWidth: CGFloat = 104
+
     private var isOwner: Bool {
         currentUserId == project.userId
     }
@@ -115,10 +118,13 @@ struct ProjectDetailView: View {
         } message: {
             Text("The opening note is deleted and the Project returns to Shipped.")
         }
-        .onChange(of: project.cycle) { _, _ in
+        // A fresh copy from the parent replaces this screen's own.
+        .onChange(of: project) { old, new in
             changedProject = nil
-            cycleChoice = .current
-            Task { await loadStageEvents() }
+            if old.cycle != new.cycle {
+                cycleChoice = .current
+                Task { await loadStageEvents() }
+            }
         }
         .sheet(isPresented: $isEditingDescription) {
             ProjectDescriptionSheet(project: current) { updated in
@@ -137,12 +143,6 @@ struct ProjectDetailView: View {
         }
         .task(id: project.id) {
             await loadStageEvents()
-        }
-        .onChange(of: project.stageChangedAt) { _, _ in
-            changedProject = nil
-        }
-        .onChange(of: project.suggestionsEnabled) { _, _ in
-            changedProject = nil
         }
         // Opening a followed Project clears its unread count.
         .task(id: followViewModel.isFollowing) {
@@ -175,6 +175,20 @@ struct ProjectDetailView: View {
             waitingCount: $waitingSuggestions
         ))
         .toolbar {
+            if showsFollowButton {
+                // The pill is its own shape, without the glass behind it.
+                if #available(iOS 26.0, *) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        followButton
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        followButton
+                    }
+                }
+            }
+
             if isOwner {
                 // A flat symbol, without the glass circle.
                 if #available(iOS 26.0, *) {
@@ -540,39 +554,22 @@ struct ProjectDetailView: View {
 
         VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
 
-            // The rows that scan first. The timeline below has the updates.
+            // The four rows that scan first. The timeline has the rest.
             RawdeaProjectSummary(
                 project: current,
-                updatedAt: viewModel.posts.first?.createdAt ?? current.stageChangedAt,
-                owner: ownerProfile?.username,
+                updatedAt: viewModel.isLoading && viewModel.posts.isEmpty
+                    ? nil
+                    : ProjectTimeline.lastUpdated(
+                        posts: viewModel.posts,
+                        stageChangedAt: current.stageChangedAt
+                    ),
                 isHeader: true,
-                onOwner: { openPostRoute?(.author(current.userId)) },
-                action: showsFollowButton ? AnyView(followButton) : nil
+                headline: ProjectTimeline.headline(
+                    posts: viewModel.posts,
+                    cycle: current.cycleNumber
+                ),
+                onHeadline: { openPostRoute?(.discussion($0.id)) }
             )
-
-            if isOwner && (current.isHidden || current.isArchived) {
-                Label(
-                    current.isArchived ? "Archived" : "Hidden",
-                    systemImage: current.isArchived ? "archivebox" : "eye.slash"
-                )
-                .font(RawdeaTypography.metadata)
-                .foregroundStyle(RawdeaPalette.secondaryText)
-            }
-
-            if current.cycleNumber > 1 {
-                Text(ProjectCycle.title(current.cycleNumber, name: current.cycleName))
-                    .font(RawdeaTypography.secondary.weight(.semibold))
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if current.stage == .shipped, !shippedCredit.isEmpty {
-                shippedByline
-            }
-
-            if isOwner && !current.isDefault && !current.isHidden && !current.isArchived {
-                cycleControls
-            }
 
             if !current.isDefault && currentUserId != nil && !isOwner {
                 ProjectContributorSection(project: current)
@@ -595,6 +592,42 @@ struct ProjectDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.xs)
+    }
+
+    // MARK: - Timeline context
+
+    private var showsCycleControls: Bool {
+        isOwner && !current.isDefault && !current.isHidden && !current.isArchived &&
+        (current.stage == .shipped || current.canOfferUndoCycle())
+    }
+
+    private var showsShippedCredit: Bool {
+        current.stage == .shipped && !shippedCredit.isEmpty
+    }
+
+    /// The cycle, shipped credit and cycle button, above the rows.
+    private var timelineContext: some View {
+
+        VStack(alignment: .leading, spacing: RawdeaSpacing.sm) {
+
+            if current.cycleNumber > 1 {
+                Text(ProjectCycle.title(current.cycleNumber, name: current.cycleName))
+                    .font(RawdeaTypography.secondary.weight(.semibold))
+                    .foregroundStyle(RawdeaPalette.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if showsShippedCredit {
+                shippedByline
+            }
+
+            if showsCycleControls {
+                cycleControls
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, RawdeaSpacing.feedInset)
+        .padding(.top, RawdeaSpacing.sm)
     }
 
     // MARK: - Shipped credit
@@ -649,12 +682,6 @@ struct ProjectDetailView: View {
     }
 
     // MARK: - Cycles
-
-    private var currentCyclePosts: [Post] {
-        viewModel.posts.filter {
-            $0.cycleNumber == current.cycleNumber && !$0.isAutoStagePost
-        }
-    }
 
     private var currentCycleEvents: [ProjectStageEvent] {
         stageEvents.filter { $0.cycleNumber == current.cycleNumber }
@@ -711,12 +738,85 @@ struct ProjectDetailView: View {
                 await followViewModel.toggleFollow(project: project)
             }
         }
+        // The toolbar would otherwise squeeze it into two lines.
+        // Capped, like the bar's own items, so it stays on the bar.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .fixedSize()
         .accessibilityIdentifier("project-follow-action")
     }
 
     // MARK: - Sections
 
     private var sectionTabs: some View {
+
+        // Large text puts the menu under the tabs.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.xs))
+
+        return layout {
+            tabButtons
+            // Kept in place on other tabs, so the tabs never resize.
+            filterMenu
+                .opacity(selectedTab == .timeline ? 1 : 0)
+                .disabled(selectedTab != .timeline)
+                .accessibilityHidden(selectedTab != .timeline)
+        }
+        .background(alignment: .bottom) {
+            Rectangle()
+                .fill(RawdeaPalette.divider)
+                .frame(height: 0.5)
+                .accessibilityHidden(true)
+        }
+        .padding(.trailing, RawdeaSpacing.feedInset)
+        .padding(.top, RawdeaSpacing.sm)
+    }
+
+    /// The kinds and, after a first cycle, the cycles to show.
+    private var filterMenu: some View {
+
+        let title = ProjectTimeline.filterLabel(
+            kind: kindFilter,
+            cycle: cycleChoice,
+            current: current.cycleNumber
+        )
+
+        return Menu {
+            Picker("Show", selection: $kindFilter) {
+                Text("All").tag(PostKind?.none)
+                ForEach([PostKind.question, .progress, .decision, .note], id: \.self) { kind in
+                    Text(kind.filterTitle).tag(Optional(kind))
+                }
+            }
+            .pickerStyle(.inline)
+
+            if current.cycleNumber > 1 {
+                Picker("Cycle", selection: $cycleChoice) {
+                    ForEach(cycleChoices, id: \.self) { choice in
+                        Text(choice.title(current: current.cycleNumber)).tag(choice)
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: {
+            Text("\(title) \(Image(systemName: "chevron.down"))")
+                .font(RawdeaTypography.metadata.weight(.semibold))
+                .foregroundStyle(RawdeaPalette.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(
+                    width: dynamicTypeSize.isAccessibilitySize ? nil : filterWidth,
+                    alignment: .trailing
+                )
+                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Filter")
+        .accessibilityValue(title == "Filter" ? "All" : title)
+        .accessibilityIdentifier("project-filter")
+    }
+
+    private var tabButtons: some View {
 
         HStack(spacing: 0) {
             ForEach(ProjectSection.allCases, id: \.self) { item in
@@ -740,12 +840,6 @@ struct ProjectDetailView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .background(alignment: .bottom) {
-            Rectangle()
-                .fill(RawdeaPalette.divider)
-                .frame(height: 0.5)
-                .accessibilityHidden(true)
-        }
         // One underline that is never removed, so it only slides.
         .overlay(alignment: .bottomLeading) {
             GeometryReader { proxy in
@@ -760,7 +854,6 @@ struct ProjectDetailView: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .padding(.top, RawdeaSpacing.sm)
     }
 
     // The rows fade out, change without moving, and fade back in.
@@ -895,16 +988,18 @@ struct ProjectDetailView: View {
                 RawdeaPalette.canvas
             )
 
-            // On every tab, so the tabs below never jump.
-            if let question = openQuestion {
-                openQuestionCard(question)
-                    .timelineListRow()
-            }
-
             sectionTabs
                 .timelineListRow()
 
             Group {
+                // About the current cycle, so not above an earlier one.
+                if section == .timeline &&
+                    cycleChoice.numbers(current: current.cycleNumber).contains(current.cycleNumber) &&
+                    (current.cycleNumber > 1 || showsShippedCredit || showsCycleControls) {
+                    timelineContext
+                        .timelineListRow()
+                }
+
                 if section == .people {
 
                     peopleRows
@@ -977,14 +1072,6 @@ struct ProjectDetailView: View {
                 // MARK: - Timeline
 
                 } else {
-
-                    if current.cycleNumber > 1 {
-                        cycleSwitcher
-                            .timelineListRow()
-                    }
-
-                    filterChips
-                        .timelineListRow()
 
                     if shownSections.allSatisfy(\.groups.isEmpty) {
 
@@ -1098,27 +1185,9 @@ struct ProjectDetailView: View {
         }
     }
 
-    private var cycleSwitcher: some View {
-
-        let choices: [CycleChoice] = [.all, .current] +
+    private var cycleChoices: [CycleChoice] {
+        [.all, .current] +
             (1..<current.cycleNumber).reversed().map { .past($0) }
-
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: RawdeaSpacing.xs) {
-                ForEach(choices, id: \.self) { choice in
-                    RawdeaChip(
-                        title: choice.title(current: current.cycleNumber),
-                        isSelected: cycleChoice == choice
-                    ) {
-                        cycleChoice = choice
-                    }
-                }
-            }
-            .padding(.horizontal, RawdeaSpacing.feedInset)
-        }
-        .padding(.top, RawdeaSpacing.xs)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Cycle")
     }
 
     private func recap(of number: Int) -> CycleRecap {
@@ -1160,60 +1229,6 @@ struct ProjectDetailView: View {
         .buttonStyle(.plain)
         .padding(.horizontal, RawdeaSpacing.feedInset)
         .padding(.top, RawdeaSpacing.sm)
-    }
-
-    private var openQuestion: Post? {
-        currentCyclePosts.first {
-            $0.kind == .question && $0.bestReplyId == nil && !$0.isHidden
-        }
-    }
-
-    private func openQuestionCard(_ post: Post) -> some View {
-
-        Button {
-            openPostRoute?(.discussion(post.id))
-        } label: {
-            VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                Text("\(Image(systemName: PostKind.question.symbol)) Open question · \(post.replyCount == 1 ? "1 answer" : "\(post.replyCount) answers")")
-                    .font(RawdeaTypography.metadata.weight(.semibold))
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-                Text(post.content)
-                    .font(RawdeaTypography.body)
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(RawdeaSpacing.sm)
-            .background(
-                RawdeaPalette.surface,
-                in: RoundedRectangle(cornerRadius: RawdeaSpacing.cardRadius)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, RawdeaSpacing.feedInset)
-        .padding(.top, RawdeaSpacing.sm)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the question")
-    }
-
-    private var filterChips: some View {
-
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: RawdeaSpacing.xs) {
-                RawdeaChip(title: "All", isSelected: kindFilter == nil) {
-                    kindFilter = nil
-                }
-                ForEach([PostKind.question, .progress, .decision, .note], id: \.self) { kind in
-                    RawdeaChip(title: kind.filterTitle, isSelected: kindFilter == kind) {
-                        kindFilter = kind
-                    }
-                }
-            }
-            .padding(.horizontal, RawdeaSpacing.feedInset)
-        }
-        .padding(.top, RawdeaSpacing.xs)
     }
 
     /// "since 3 Nov" for the current stage, "Sep 2026 to 3 Nov" before.

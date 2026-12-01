@@ -33,7 +33,7 @@ enum CycleChoice: Hashable {
 
     func title(current: Int) -> String {
         switch self {
-        case .all: "All"
+        case .all: "All cycles"
         case .current: "Cycle \(current)"
         case .past(let number): "Cycle \(number)"
         }

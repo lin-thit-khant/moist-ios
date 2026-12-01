@@ -35,6 +35,40 @@ enum ProjectTimeline {
         }
     }
 
+    /// The one post the Project header shows: the open question
+    /// in the current cycle, else the latest update.
+    static func headline(posts: [Post], cycle: Int) -> Headline? {
+        let written = posts
+            .filter { !$0.isAutoStagePost && !$0.isOutOfSight }
+            .sorted { $0.createdAt > $1.createdAt }
+        if let question = written.first(where: {
+            $0.cycleNumber == cycle && $0.kind == .question && $0.bestReplyId == nil
+        }) {
+            return Headline(post: question, isOpenQuestion: true)
+        }
+        return written.first.map { Headline(post: $0, isOpenQuestion: false) }
+    }
+
+    /// The newest post anyone can see, else the last stage change.
+    static func lastUpdated(posts: [Post], stageChangedAt: Date) -> Date {
+        posts.filter { !$0.isOutOfSight }.map(\.createdAt).max() ?? stageChangedAt
+    }
+
+    /// Names what the Filter menu is narrowing, else "Filter".
+    static func filterLabel(kind: PostKind?, cycle: CycleChoice, current: Int) -> String {
+        let isNarrowed = cycle != .current && cycle != .past(current)
+        let parts = [
+            kind?.filterTitle,
+            isNarrowed ? cycle.title(current: current) : nil
+        ].compactMap { $0 }
+        return parts.count > 1 ? "2 filters" : parts.first ?? "Filter"
+    }
+
+    struct Headline {
+        let post: Post
+        let isOpenQuestion: Bool
+    }
+
     static func groups(
         posts: [Post],
         events: [ProjectStageEvent],
@@ -84,4 +118,9 @@ enum ProjectTimeline {
 
         return groups
     }
+}
+
+private extension Post {
+
+    var isOutOfSight: Bool { isHidden || ownerHidden == true }
 }

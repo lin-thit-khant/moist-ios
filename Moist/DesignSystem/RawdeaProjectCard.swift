@@ -9,20 +9,18 @@
 import SwiftUI
 
 /// A Project at a glance, in at most four rows so it reads in a few
-/// seconds: icon, title and stage; one-line pitch; latest update;
-/// owner and when it was last updated. Cards and headers use this and
-/// add no more rows above the fold.
-// The last row is the category tag and last update.
+/// seconds: icon, title and stage; one-line pitch; latest update or
+/// open question; category and last update. Cards and headers use this
+/// and add no more rows above the fold.
 struct RawdeaProjectSummary: View {
 
     let project: Project
     var snippet: String? = nil
     var updatedAt: Date? = nil
-    var owner: String? = nil
     var isHeader = false
-    var onOwner: (() -> Void)? = nil
-    /// A header's action, in place of the stage badge.
-    var action: AnyView? = nil
+    /// A header's third row, which opens its post.
+    var headline: ProjectTimeline.Headline? = nil
+    var onHeadline: ((Post) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -37,6 +35,10 @@ struct RawdeaProjectSummary: View {
                     .font(RawdeaTypography.postBody)
                     .foregroundStyle(RawdeaPalette.primaryText)
                     .lineLimit(1)
+            }
+
+            if let headline {
+                headlineBlock(headline)
             }
 
             if let snippet {
@@ -86,26 +88,75 @@ struct RawdeaProjectSummary: View {
                 Spacer(minLength: 0)
             }
 
-            if isHeader {
-                action
-            } else {
-                Text(project.stage.title)
-                    .font(RawdeaTypography.caption.weight(.semibold))
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .padding(.horizontal, RawdeaSpacing.xs)
-                    .padding(.vertical, RawdeaSpacing.xxs)
-                    .background(RawdeaPalette.surface, in: Capsule())
-                    .accessibilityLabel("Stage: \(project.stage.title)")
+            // Stacked, so the name keeps its width.
+            VStack(
+                alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing,
+                spacing: RawdeaSpacing.xxs
+            ) {
+
+                badge(project.stage.title, label: "Stage")
+
+                // The page also says when a Project is out of sight.
+                if isHeader, let title = project.outOfSightTitle {
+                    badge(title, label: "Status")
+                }
             }
         }
+    }
+
+    private func badge(_ title: String, label: String) -> some View {
+
+        Text(title)
+            .font(RawdeaTypography.caption.weight(.semibold))
+            .foregroundStyle(RawdeaPalette.primaryText)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, RawdeaSpacing.xs)
+            .padding(.vertical, RawdeaSpacing.xxs)
+            .background(RawdeaPalette.surface, in: Capsule())
+            .accessibilityLabel("\(label): \(title)")
+    }
+
+    private func headlineBlock(_ headline: ProjectTimeline.Headline) -> some View {
+
+        let post = headline.post
+        let answers = post.replyCount == 1 ? "1 answer" : "\(post.replyCount) answers"
+        let age = PostRowView.shortAge(of: post.createdAt, at: .now)
+        let label = headline.isOpenQuestion
+            ? "Open question · \(answers)"
+            : age == "now" ? "Latest · just now" : "Latest · \(age) ago"
+
+        return Button {
+            onHeadline?(post)
+        } label: {
+            VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+                Text(label)
+                    .font(RawdeaTypography.metadata.weight(.semibold))
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                Text(post.content)
+                    .font(RawdeaTypography.secondary)
+                    .foregroundStyle(RawdeaPalette.primaryText)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(RawdeaSpacing.sm)
+            .background(
+                RawdeaPalette.surface,
+                in: RoundedRectangle(cornerRadius: RawdeaSpacing.cardRadius)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(headline.isOpenQuestion ? "Opens the question" : "Opens the post")
+        .accessibilityIdentifier("project-headline")
     }
 
     @ViewBuilder
     private var footer: some View {
 
-        if project.category != nil || owner != nil || updatedAt != nil {
+        if project.category != nil || updatedAt != nil {
 
             RawdeaWrapLayout(spacing: RawdeaSpacing.xxs) {
 
@@ -121,45 +172,14 @@ struct RawdeaProjectSummary: View {
                         .accessibilityLabel("Category: \(category.title)")
                 }
 
-                if let owner {
-                    tappable(onOwner, hint: "Opens profile") {
-                        Text(owner)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(RawdeaPalette.primaryText)
-                            .lineLimit(1)
-                    }
-                }
-
                 if let updatedAt {
                     let age = PostRowView.shortAge(of: updatedAt, at: .now)
-                    let text = age == "now" ? "Updated just now" : "Updated \(age) ago"
-                    Text(owner == nil ? text : "· \(text)")
+                    Text(age == "now" ? "Updated just now" : "Updated \(age) ago")
                         .lineLimit(1)
                 }
             }
             .font(RawdeaTypography.metadata)
             .foregroundStyle(RawdeaPalette.secondaryText)
-        }
-    }
-
-    @ViewBuilder
-    private func tappable<Label: View>(
-        _ action: (() -> Void)?,
-        hint: String,
-        @ViewBuilder label: () -> Label
-    ) -> some View {
-
-        if let action {
-            Button(action: action) {
-                label()
-                    .padding(.vertical, RawdeaSpacing.xxs)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -RawdeaSpacing.xxs)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(hint)
-        } else {
-            label()
         }
     }
 }

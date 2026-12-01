@@ -99,4 +99,80 @@ final class RawdeaProjectLabModelTests: XCTestCase {
         XCTAssertEqual(groups.flatMap(\.items).count, 1)
         XCTAssertEqual(auto.stageEvent?.marker, "Moved to Shipped")
     }
+
+    func testHeadlinePrefersTheOpenQuestionOverANewerUpdate() {
+
+        let question = post(2, kind: .question)
+        let later = post(6, kind: .progress)
+
+        let headline = ProjectTimeline.headline(posts: [later, question], cycle: 1)
+
+        XCTAssertEqual(headline?.post.id, question.id)
+        XCTAssertEqual(headline?.isOpenQuestion, true)
+    }
+
+    func testHeadlineFallsBackToTheLatestVisibleUpdate() {
+
+        var answered = post(3, kind: .question)
+        answered.bestReplyId = UUID()
+        var lastCycle = post(1, kind: .question)
+        lastCycle.cycle = 1
+        var update = post(4, kind: .progress)
+        update.cycle = 2
+        var hidden = post(8)
+        hidden.isHidden = true
+        var ownerHidden = post(9)
+        ownerHidden.ownerHidden = true
+        var auto = post(7)
+        auto.stageEvents = [PostStageEvent(toStage: .shipped, autoPost: true)]
+
+        let headline = ProjectTimeline.headline(
+            posts: [lastCycle, answered, update, hidden, ownerHidden, auto],
+            cycle: 2
+        )
+
+        XCTAssertEqual(headline?.post.id, update.id)
+        XCTAssertEqual(headline?.isOpenQuestion, false)
+        XCTAssertNil(ProjectTimeline.headline(posts: [hidden, auto], cycle: 1))
+    }
+
+    func testLastUpdatedSkipsHiddenPostsAndFallsBackToTheStageDate() {
+
+        var hidden = post(9)
+        hidden.isHidden = true
+
+        XCTAssertEqual(
+            ProjectTimeline.lastUpdated(posts: [post(4), hidden], stageChangedAt: date(2)),
+            date(4)
+        )
+        XCTAssertEqual(
+            ProjectTimeline.lastUpdated(posts: [hidden], stageChangedAt: date(2)),
+            date(2)
+        )
+    }
+
+    func testFilterLabelNamesWhatIsNarrowed() {
+
+        func label(_ kind: PostKind?, _ cycle: CycleChoice) -> String {
+            ProjectTimeline.filterLabel(kind: kind, cycle: cycle, current: 3)
+        }
+
+        XCTAssertEqual(label(nil, .current), "Filter")
+        XCTAssertEqual(label(.question, .current), PostKind.question.filterTitle)
+        XCTAssertEqual(label(nil, .past(1)), "Cycle 1")
+        XCTAssertEqual(label(nil, .all), "All cycles")
+        XCTAssertEqual(label(.note, .all), "2 filters")
+    }
+
+    func testStatusNamesAProjectOutOfSight() {
+
+        var lab = project(stage: .shipped, movedOn: 2)
+        XCTAssertNil(lab.outOfSightTitle)
+
+        lab.isHidden = true
+        XCTAssertEqual(lab.outOfSightTitle, "Hidden")
+
+        lab.isArchived = true
+        XCTAssertEqual(lab.outOfSightTitle, "Archived")
+    }
 }
