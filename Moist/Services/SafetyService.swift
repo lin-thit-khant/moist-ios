@@ -98,19 +98,43 @@ struct SafetyService {
 
         let userId = try await client.auth.session.user.id
 
+        // The database refuses a moderator. Ask first, so that
+        // refusal costs nothing.
+        let isModerator: Bool = try await client
+            .rpc("rawdea_is_moderator")
+            .execute()
+            .value
+
+        guard !isModerator else {
+            throw ModeratorDeletionError()
+        }
+
         // The photo goes first: deleting the account leaves its file
         // in storage, and a failure here must stop the deletion.
-        try await ProfileService(client: client)
-            .deleteAvatarFile(userId: userId)
+        let profiles = ProfileService(client: client)
+        try await profiles.deleteAvatarFile(userId: userId)
 
-        try await client
-            .rpc(
-                "rawdea_delete_my_account",
-                params: DeletionParameters(
-                    confirmation: "DELETE"
+        do {
+            try await client
+                .rpc(
+                    "rawdea_delete_my_account",
+                    params: DeletionParameters(
+                        confirmation: "DELETE"
+                    )
                 )
-            )
-            .execute()
+                .execute()
+        } catch {
+            // The account survived without its photo, so stop
+            // pointing at it.
+            _ = try? await profiles.removeAvatar()
+            throw error
+        }
+    }
+}
+
+private struct ModeratorDeletionError: LocalizedError {
+    var errorDescription: String? {
+        "Remove moderator access before deleting this account."
     }
 }
 

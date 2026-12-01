@@ -130,7 +130,7 @@ struct ProjectService {
                 *,
                 credits: project_stage_credits(
                     user_id,
-                    person: profiles!project_stage_credits_user_id_fkey(username)
+                    person: profiles!project_stage_credits_user_id_fkey(username, avatar_url)
                 )
                 """)
             .eq("project_id", value: projectId)

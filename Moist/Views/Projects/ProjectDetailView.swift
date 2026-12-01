@@ -604,15 +604,17 @@ struct ProjectDetailView: View {
         currentCycleEvents.first { $0.toStage == .shipped }?.creditNames ?? []
     }
 
-    /// Credit lines store usernames; the avatar is coloured by display name.
-    private func creditDisplayName(_ username: String) -> String? {
-        if username == ownerProfile?.username { return ownerName }
-        return contributors.first { $0.person?.username == username }?.person?.displayName
-    }
-
-    private func creditAvatarUrl(_ username: String) -> String? {
-        if username == ownerProfile?.username { return ownerProfile?.avatarUrl }
-        return contributors.first { $0.person?.username == username }?.person?.avatarUrl
+    /// Credit lines store usernames. The colour comes from the display
+    /// name, and the credit keeps the photo of someone who has left.
+    private func creditPerson(_ username: String) -> (displayName: String?, avatarUrl: String?) {
+        if username == ownerProfile?.username {
+            return (ownerName, ownerProfile?.avatarUrl)
+        }
+        let member = contributors.first { $0.person?.username == username }?.person
+        let credited = currentCycleEvents
+            .flatMap { $0.credits ?? [] }
+            .first { $0.person?.username == username }?.person
+        return (member?.displayName, member?.avatarUrl ?? credited?.avatarUrl)
     }
 
     private var shippedByline: some View {
@@ -627,10 +629,10 @@ struct ProjectDetailView: View {
                 ForEach([owner] + shippedCredit.prefix(5), id: \.self) { name in
                     RawdeaInitialAvatar(
                         name: name,
-                        colorName: creditDisplayName(name),
+                        colorName: creditPerson(name).displayName,
                         size: RawdeaSpacing.xl,
                         font: RawdeaTypography.caption.weight(.bold),
-                        url: creditAvatarUrl(name)
+                        url: creditPerson(name).avatarUrl
                     )
                     .overlay {
                         Circle().strokeBorder(RawdeaPalette.canvas, lineWidth: 2)

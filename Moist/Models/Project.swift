@@ -57,6 +57,12 @@ struct StageCredit: Codable {
 
     struct Person: Codable {
         let username: String
+        var avatarUrl: String? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case username
+            case avatarUrl = "avatar_url"
+        }
     }
 
     enum CodingKeys: String, CodingKey {

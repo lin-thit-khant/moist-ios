@@ -6,6 +6,7 @@
 //
 
 
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -26,6 +27,9 @@ struct EditProfileView: View {
     @State private var showDiscardConfirmation = false
 
     @State private var photoChange: ProfilePhotoChange?
+    /// The picked photo, decoded once for the preview.
+    @State private var pickedImage: UIImage?
+    @State private var isLoadingPhoto = false
     @State private var showPhotoOptions = false
     @State private var showPhotoLibrary = false
     @State private var showCamera = false
@@ -80,6 +84,7 @@ struct EditProfileView: View {
     private var hasUnsavedChanges: Bool {
 
         photoChange != nil ||
+        isLoadingPhoto ||
         displayName != profile.displayname ||
         username != profile.username ||
         bio != profile.bio
@@ -103,6 +108,7 @@ struct EditProfileView: View {
 
         isValid &&
         (hasTextChanges || photoChange != nil) &&
+        !isLoadingPhoto &&
         !viewModel.isSaving
     }
 
@@ -303,14 +309,21 @@ struct EditProfileView: View {
         )
         .onChange(of: pickedItem) { _, item in
             guard let item else { return }
-            Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                usePhoto(data.flatMap(UIImage.init(data:)))
-                pickedItem = nil
+            pickedItem = nil
+            usePhoto {
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    return nil
+                }
+                return await RawdeaAvatar.prepared(data)
             }
         }
         .fullScreenCover(isPresented: $showCamera) {
-            RawdeaCameraPicker(onCapture: usePhoto)
+            RawdeaCameraPicker { image in
+                usePhoto {
+                    guard let image else { return nil }
+                    return await RawdeaAvatar.prepared(image)
+                }
+            }
                 .ignoresSafeArea()
         }
 
@@ -376,6 +389,13 @@ struct EditProfileView: View {
                     showPhotoOptions = true
                 } label: {
                     photoPreview
+                        .overlay {
+                            if isLoadingPhoto {
+                                ProgressView()
+                                    .frame(width: 92, height: 92)
+                                    .background(RawdeaPalette.canvas.opacity(0.7), in: Circle())
+                            }
+                        }
                         .overlay(alignment: .bottomTrailing) {
                             Image(systemName: "camera.fill")
                                 .font(.footnote)
@@ -388,15 +408,17 @@ struct EditProfileView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isSaving)
-                .accessibilityLabel("Change profile photo")
+                .disabled(viewModel.isSaving || isLoadingPhoto)
+                .accessibilityLabel(isLoadingPhoto ? "Loading photo" : "Change profile photo")
                 .confirmationDialog(
                     "Profile photo",
                     isPresented: $showPhotoOptions
                 ) {
                     Button("Choose photo") { showPhotoLibrary = true }
                     if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button("Take photo") { showCamera = true }
+                        Button("Take photo") {
+                            Task { await openCamera() }
+                        }
                     }
                     if hasPhoto {
                         Button("Remove photo", role: .destructive) { removePhoto() }
@@ -416,10 +438,10 @@ struct EditProfileView: View {
     @ViewBuilder
     private var photoPreview: some View {
 
-        if case .picked(let data) = photoChange,
-           let image = UIImage(data: data) {
+        if case .picked = photoChange,
+           let pickedImage {
 
-            Image(uiImage: image)
+            Image(uiImage: pickedImage)
                 .resizable()
                 .scaledToFill()
                 .frame(width: 92, height: 92)
@@ -436,16 +458,36 @@ struct EditProfileView: View {
         }
     }
 
-    private func usePhoto(_ image: UIImage?) {
+    /// Save and Back wait for this, so a slow photo is never lost.
+    private func usePhoto(_ load: @escaping () async -> Data?) {
 
-        guard let image, let data = RawdeaAvatar.jpegData(from: image) else {
-            photoError = "That photo couldn't be used. Try another."
+        isLoadingPhoto = true
+        photoError = nil
+        viewModel.clearMessages()
+
+        Task {
+            defer { isLoadingPhoto = false }
+
+            guard let data = await load() else {
+                photoError = "That photo couldn't be used. Try another."
+                return
+            }
+
+            pickedImage = UIImage(data: data)
+            photoChange = .picked(data)
+        }
+    }
+
+    private func openCamera() async {
+
+        // Asks the first time. A refused camera would open black.
+        guard await AVCaptureDevice.requestAccess(for: .video) else {
+            photoError = "Camera access is off. Turn it on in Settings, under Rawdea."
             return
         }
 
         photoError = nil
-        photoChange = .picked(data)
-        viewModel.clearMessages()
+        showCamera = true
     }
 
     private func removePhoto() {

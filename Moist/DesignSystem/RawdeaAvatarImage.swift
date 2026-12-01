@@ -10,7 +10,7 @@ import UIKit
 enum RawdeaAvatar {
 
     static let bucket = "avatars"
-    static let maximumSide: CGFloat = 512
+    nonisolated static let maximumSide: CGFloat = 512
     private static let publicPath = "/storage/v1/object/public/avatars/"
 
     /// The one file an account may write. Storage compares lowercase ids.
@@ -44,9 +44,20 @@ enum RawdeaAvatar {
     static let server = (Bundle.main.object(forInfoDictionaryKey: "SUPABASE_URL") as? String)
         .flatMap(URL.init(string:))
 
+    /// Decodes and resizes away from the main thread.
+    @concurrent
+    nonisolated static func prepared(_ data: Data) async -> Data? {
+        UIImage(data: data).flatMap(jpegData(from:))
+    }
+
+    @concurrent
+    nonisolated static func prepared(_ image: UIImage) async -> Data? {
+        jpegData(from: image)
+    }
+
     /// A centred square of at most 512 pixels, as JPEG. Redrawing
     /// applies the rotation and drops location and other metadata.
-    static func jpegData(from image: UIImage) -> Data? {
+    nonisolated static func jpegData(from image: UIImage) -> Data? {
         let width = image.size.width * image.scale
         let height = image.size.height * image.scale
         let shortest = min(width, height)
