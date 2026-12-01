@@ -115,7 +115,7 @@ struct RawdeaHomeFeedList<Row: View>: View {
                     }
                 }
 
-                ForEach(posts) { post in
+                ForEach(Array(posts.enumerated()), id: \.element.id) { index, post in
                     VStack(spacing: 0) {
                         postRow(post)
 
@@ -126,6 +126,17 @@ struct RawdeaHomeFeedList<Row: View>: View {
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(RawdeaPalette.canvas)
+                    .onAppear {
+                        guard RawdeaFeedPaging.shouldLoadMore(
+                            index: index,
+                            count: posts.count,
+                            hasMore: hasMore,
+                            isLoading: isLoading,
+                            isLoadingMore: isLoadingMore,
+                            hasPaginationError: hasPaginationError
+                        ) else { return }
+                        Task { await loadMore() }
+                    }
                 }
 
                 if hasPaginationError {
@@ -192,25 +203,25 @@ struct RawdeaHomeFeedList<Row: View>: View {
     private var loadMoreRow: some View {
         let showsSpinner = isLoadingMore && showsProgress
 
-        return Button {
-            Task { await loadMore() }
-        } label: {
-            Text("Load More")
-                .opacity(showsSpinner ? 0 : 1)
-                .overlay {
-                    if showsSpinner {
-                        RawdeaLoadingIndicator(size: 20)
-                            .accessibilityHidden(true)
-                    }
+        return RawdeaLoadingIndicator(size: 20)
+            .opacity(showsSpinner ? 1 : 0)
+            .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget)
+            .accessibilityLabel("Loading more posts")
+            .accessibilityHidden(!showsSpinner)
+            .listRowSeparator(.hidden)
+            .listRowBackground(RawdeaPalette.canvas)
+            // A trigger row that appeared mid-load won't appear again.
+            .task(id: [isLoading, isLoadingMore]) {
+                guard !isLoading, !isLoadingMore else { return }
+                // A new page pushes this row away, which cancels the wait.
+                do {
+                    try await Task.sleep(for: .milliseconds(150))
+                } catch {
+                    return
                 }
-                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
-        }
-        .buttonStyle(.bordered)
-        .disabled(isLoading || isLoadingMore)
-        .accessibilityLabel(isLoadingMore ? "Loading more posts" : "Load More")
-        .frame(maxWidth: .infinity)
-        .listRowSeparator(.hidden)
-        .listRowBackground(RawdeaPalette.canvas)
+                // Unstructured, so scrolling away doesn't cancel the page.
+                Task { await loadMore() }
+            }
     }
 
     private func errorRow(
@@ -239,6 +250,29 @@ struct RawdeaHomeFeedList<Row: View>: View {
         .padding(.vertical, RawdeaSpacing.xs)
         .listRowSeparator(.hidden)
         .listRowBackground(RawdeaPalette.canvas)
+    }
+}
+
+// MARK: - Paging
+
+enum RawdeaFeedPaging {
+
+    /// How close to the end a post row asks for the next page.
+    static let triggerDistance = 5
+
+    static func shouldLoadMore(
+        index: Int,
+        count: Int,
+        hasMore: Bool,
+        isLoading: Bool,
+        isLoadingMore: Bool,
+        hasPaginationError: Bool
+    ) -> Bool {
+        hasMore
+            && !isLoading
+            && !isLoadingMore
+            && !hasPaginationError
+            && index >= count - triggerDistance
     }
 }
 
