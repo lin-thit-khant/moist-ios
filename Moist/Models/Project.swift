@@ -115,7 +115,7 @@ struct ProjectStageEvent: Identifiable, Codable {
     }
 }
 
-struct Project: Identifiable, Codable {
+struct Project: Identifiable, Codable, Equatable {
     let id: UUID
     let userId: UUID
     var name: String
@@ -134,6 +134,11 @@ struct Project: Identifiable, Codable {
     var cycleStartedAt: Date? = nil
     
     var cycleNumber: Int { cycle ?? 1 }
+    
+    /// The Project page's second badge, when it is out of sight.
+    var outOfSightTitle: String? {
+        isArchived ? "Archived" : isHidden ? "Hidden" : nil
+    }
     
     /// Undo is offered for a day. The server also checks that
     /// nothing else was posted and nobody joined.
