@@ -531,32 +531,128 @@ final class RawdeaProjectLabDataTests: XCTestCase {
             .fetchReplies(userId: reader.id)
         XCTAssertEqual(replies.count, 2)
 
-        let discovery = DiscoveryService(client: reader.client)
+        let discovery = DiscoveryService(client: bystander.client)
         let active = try await discovery.fetchActiveProjects(stage: .shipped)
         XCTAssertTrue(active.contains { $0.id == project.id })
 
-        try await reader.blocks.blockUser(userId: owner.id)
+        try await bystander.blocks.blockUser(userId: owner.id)
 
         let blockedActive = try await discovery
             .fetchActiveProjects(stage: .shipped)
         XCTAssertFalse(blockedActive.contains { $0.id == project.id })
+
+        try await reader.blocks.blockUser(userId: owner.id)
 
         let blockedReplies = try await owner.engagement
             .fetchReplies(userId: reader.id)
         XCTAssertTrue(blockedReplies.isEmpty)
     }
 
-    func testOpenQuestionsLeaveOutAnsweredOnes() async throws {
+    // MARK: - Explore
 
-        let owner = try await makeUser()
-        let question = try await owner.posts.createPost(
-            content: "Still open?", kind: .question
+    func testWaitingForReplyFollowsRepliesAndVisibility() async throws {
+
+        let author = try await makeUser()
+        let viewer = try await makeUser()
+        let project = try await author.projects.createProject(name: "Quiet")
+
+        func post(_ content: String) async throws -> UUID {
+            try await author.posts.createPost(
+                content: content, projectId: project.id, kind: .question
+            ).id
+        }
+
+        let unanswered = try await post("Nobody yet")
+        let once = try await post("One reply")
+        let twice = try await post("Two replies")
+        // A new account may post three times an hour.
+        let other = try await makeUser()
+        let secret = try await other.projects.createProject(name: "Secret")
+        let hidden = try await other.posts.createPost(
+            content: "In a hidden Project", projectId: secret.id
+        ).id
+        _ = try await other.projects.setHidden(projectId: secret.id, hidden: true)
+        let own = try await viewer.posts.createPost(content: "My own").id
+
+        _ = try await viewer.engagement.addComment(postId: once, content: "One")
+        _ = try await viewer.engagement.addComment(postId: twice, content: "One")
+        _ = try await viewer.engagement.addComment(postId: twice, content: "Two")
+
+        // The post the database writes for a stage change.
+        let moved = try await other.projects.createProject(name: "Moved")
+        _ = try await other.projects.setStage(
+            projectId: moved.id, stage: .shipped
+        )
+        let written = try await other.posts.fetchPosts(projectId: moved.id)
+        XCTAssertTrue(written.contains(where: \.isAutoStagePost))
+
+        let discovery = DiscoveryService(client: viewer.client)
+        let waiting = try await discovery.fetchWaitingPosts(limit: 50)
+        let ids = waiting.map(\.id)
+
+        XCTAssertTrue(ids.contains(unanswered))
+        XCTAssertEqual(waiting.first { $0.id == once }?.replyCount, 1)
+        XCTAssertFalse(ids.contains(twice))
+        XCTAssertFalse(ids.contains(hidden))
+        XCTAssertFalse(ids.contains(own))
+        XCTAssertFalse(ids.contains { id in written.contains { $0.id == id } })
+        XCTAssertEqual(
+            waiting.map(\.createdAt),
+            waiting.map(\.createdAt).sorted(by: >),
+            "Newest first"
         )
 
-        let open = try await DiscoveryService(client: owner.client)
-            .fetchOpenQuestions()
+        try await viewer.blocks.blockUser(userId: author.id)
 
-        XCTAssertTrue(open.contains { $0.id == question.id })
+        let blocked = try await discovery.fetchWaitingPosts(limit: 50)
+        XCTAssertFalse(blocked.contains { $0.userId == author.id })
+
+        await assertThrows("Signed-out clients cannot read the list") {
+            try await self.makeClient()
+                .rpc("rawdea_posts_waiting_for_reply")
+                .execute()
+        }
+    }
+
+    func testActiveProjectsAndSearchLeaveOutWhatTheyShould() async throws {
+
+        let owner = try await makeUser()
+        let reader = try await makeUser()
+        let token = "zx\(UUID().uuidString.prefix(8))"
+
+        _ = try await owner.posts.createPost(content: "Loose")
+        let project = try await owner.projects.createProject(name: "\(token) lab")
+        _ = try await owner.posts.createPost(content: "Older", projectId: project.id)
+        _ = try await owner.posts.createPost(content: "Newest", projectId: project.id)
+        let empty = try await owner.projects.createProject(name: "\(token) empty")
+
+        let discovery = DiscoveryService(client: reader.client)
+        let all = try await owner.projects.fetchProjects(userId: owner.id)
+        let defaultId = try XCTUnwrap(all.first { $0.isDefault }).id
+
+        let active = try await discovery.fetchActiveProjects(stage: nil, limit: 50)
+        XCTAssertEqual(
+            active.first { $0.id == project.id }?.latest?.content, "Newest"
+        )
+        XCTAssertFalse(active.contains { $0.id == defaultId })
+        XCTAssertFalse(active.contains { $0.id == empty.id })
+
+        let found = try await discovery.searchProjects(term: token, offset: 0)
+        XCTAssertEqual(Set(found.items.map(\.id)), [project.id, empty.id])
+        XCTAssertNil(found.items.first { $0.id == empty.id }?.latest)
+
+        let general = try await discovery.searchProjects(
+            term: "General", offset: 0, limit: 49
+        )
+        XCTAssertFalse(general.items.contains { $0.project.isDefault })
+
+        let ownList = try await DiscoveryService(client: owner.client)
+            .fetchActiveProjects(stage: nil, limit: 50)
+        XCTAssertFalse(ownList.contains { $0.id == project.id })
+
+        try await reader.following.followProject(projectId: project.id)
+        let followed = try await discovery.fetchActiveProjects(stage: nil, limit: 50)
+        XCTAssertFalse(followed.contains { $0.id == project.id })
     }
 
     func testFollowingAgainDoesNotRepeatActivity() async throws {

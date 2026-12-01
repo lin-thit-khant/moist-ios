@@ -18,6 +18,11 @@ struct DiscoveryView: View {
     @StateObject private var viewModel =
         DiscoveryViewModel()
 
+    // Owned here so the stage filter and loaded content
+    // survive a search.
+    @StateObject private var home =
+        ExploreHomeViewModel()
+
     @State private var searchText = ""
 
     @State private var selectedCategory:
@@ -60,7 +65,7 @@ struct DiscoveryView: View {
 
             if cleanedQuery.count < 2 {
 
-                ExploreHomeSections()
+                ExploreHomeSections(viewModel: home)
 
             } else {
 
@@ -312,9 +317,9 @@ struct DiscoveryView: View {
 
         case .projects:
 
-            ForEach(viewModel.projects) { project in
+            ForEach(viewModel.projects) { item in
 
-                projectRow(project)
+                projectRow(item)
                     .listRowSeparator(.hidden)
                     .listRowBackground(
                         RawdeaPalette.canvas
@@ -433,12 +438,12 @@ struct DiscoveryView: View {
     // MARK: - Project result
 
     private func projectRow(
-        _ project: Project
+        _ item: ListedProject
     ) -> some View {
 
         NavigationLink(
             value: RawdeaPostRoute.project(
-                project.id
+                item.id
             )
         ) {
 
@@ -449,9 +454,13 @@ struct DiscoveryView: View {
                     spacing: RawdeaSpacing.xs
                 ) {
 
-                    RawdeaProjectCard(
-                        project: project
+                    RawdeaProjectSummary(
+                        project: item.project,
+                        snippet: item.latest?.content,
+                        updatedAt: item.latest?.createdAt
+                            ?? item.project.stageChangedAt
                     )
+                    .accessibilityElement(children: .combine)
 
                 }
                 .frame(
@@ -478,8 +487,7 @@ struct DiscoveryView: View {
             viewModel.paginationErrorMessage {
 
             RawdeaInlineError(
-                message:
-                    "Couldn't load more results. \(error)"
+                message: error
             )
             .listRowSeparator(.hidden)
             .listRowBackground(

@@ -3,152 +3,64 @@
 //  Rawdea
 //
 
-import Combine
 import SwiftUI
 
-@MainActor
-private final class ExploreHomeViewModel: ObservableObject {
-
-    @Published private(set) var projects: [ActiveProject] = []
-    @Published private(set) var questions: [Post] = []
-    @Published private(set) var followedIds: Set<UUID> = []
-    @Published private(set) var viewerId: UUID?
-    @Published private(set) var updatingId: UUID?
-    @Published private(set) var hasLoaded = false
-    @Published private(set) var errorMessage: String?
-    @Published var followError: String?
-
-    private let discovery = DiscoveryService()
-    private let following = FollowingService()
-    private var requestID = UUID()
-
-    func load(stage: ProjectStage?) async {
-
-        let ticket = UUID()
-        requestID = ticket
-        errorMessage = nil
-
-        do {
-            let viewer = try await following.currentUserId()
-            let active = try await discovery.fetchActiveProjects(stage: stage)
-            let open = try await discovery.fetchOpenQuestions(stage: stage)
-            let followed = try await following.fetchFollowingProjects()
-
-            guard requestID == ticket, !Task.isCancelled else { return }
-
-            viewerId = viewer
-            projects = active
-            questions = open
-            followedIds = Set(followed.map(\.id))
-            hasLoaded = true
-
-        } catch is CancellationError {
-            return
-        } catch {
-            guard requestID == ticket, !Task.isCancelled else { return }
-            // Never leave stale content that may no longer be visible.
-            projects = []
-            questions = []
-            errorMessage = "Check your connection and try again."
-            hasLoaded = true
-        }
-    }
-
-    func toggleFollow(_ projectId: UUID) async {
-
-        guard updatingId == nil else { return }
-
-        updatingId = projectId
-        defer { updatingId = nil }
-
-        do {
-            if followedIds.contains(projectId) {
-                try await following.unfollowProject(projectId: projectId)
-                followedIds.remove(projectId)
-            } else {
-                try await following.followProject(projectId: projectId)
-                followedIds.insert(projectId)
-            }
-        } catch {
-            followError = "Couldn't update that follow. Try again."
-        }
-    }
-}
-
-/// Explore before a search: stage chips, recently active
-/// Projects and open questions.
+/// Explore before a search: posts waiting for a reply, then
+/// Projects to follow.
 struct ExploreHomeSections: View {
 
-    @StateObject private var viewModel = ExploreHomeViewModel()
-    @State private var stage: ProjectStage?
+    @ObservedObject var viewModel: ExploreHomeViewModel
 
     @Environment(\.rawdeaOpenPostRoute) private var openPostRoute
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Dark enough to read as small text on white.
+    private static let noReplies = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? .systemOrange
+            : UIColor(red: 0.63, green: 0.37, blue: 0, alpha: 1)
+    })
 
     var body: some View {
 
         List {
 
-            stageChips
-                .exploreRow(insets: EdgeInsets())
+            if !viewModel.hasContent {
 
-            if !viewModel.hasLoaded {
+                if let error = viewModel.errorMessage {
 
-                RawdeaLoadingIndicator("Loading Projects...")
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, RawdeaSpacing.xl)
+                    RawdeaEmptyState(
+                        symbol: "exclamationmark.circle",
+                        title: "Couldn't load Explore",
+                        message: error,
+                        actionTitle: "Retry"
+                    ) {
+                        Task { await viewModel.load() }
+                    }
                     .exploreRow()
 
-            } else if let error = viewModel.errorMessage {
+                } else {
 
-                RawdeaEmptyState(
-                    symbol: "exclamationmark.circle",
-                    title: "Couldn't load Explore",
-                    message: error,
-                    actionTitle: "Try Again"
-                ) {
-                    Task { await viewModel.load(stage: stage) }
+                    loading("Loading Explore...")
                 }
-                .exploreRow()
 
             } else {
 
-                heading("Recently active Projects")
-
-                if viewModel.projects.isEmpty {
-                    note(stage == nil
-                         ? "No Projects yet."
-                         : "No Projects at this stage yet.")
+                if let error = viewModel.errorMessage {
+                    refreshError(error)
                 }
 
-                ForEach(viewModel.projects) { item in
-                    projectRow(item)
-                        .listRowBackground(RawdeaPalette.canvas)
-                        .listRowSeparatorTint(RawdeaPalette.divider)
-                }
-
-                heading("Open questions")
-
-                if viewModel.questions.isEmpty {
-                    note("No open questions right now.")
-                }
-
-                ForEach(viewModel.questions) { post in
-                    questionRow(post)
-                        .listRowBackground(RawdeaPalette.canvas)
-                        .listRowSeparatorTint(RawdeaPalette.divider)
-                }
+                waitingSection
+                projectSection
             }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(RawdeaPalette.canvas)
-        .rawdeaRefreshable { await viewModel.load(stage: stage) }
-        .task(id: stage) { await viewModel.load(stage: stage) }
-        .onAppear {
-            guard viewModel.hasLoaded else { return }
-            Task { await viewModel.load(stage: stage) }
-        }
+        .scrollDismissesKeyboard(.interactively)
+        .rawdeaRefreshable { await viewModel.load() }
+        // Runs again when Explore reappears or the stage changes.
+        .task(id: viewModel.stage) { await viewModel.load() }
         .alert(
             "Couldn't update follow",
             isPresented: Binding(
@@ -162,16 +74,166 @@ struct ExploreHomeSections: View {
         }
     }
 
+    // MARK: - Waiting for a reply
+
+    @ViewBuilder
+    private var waitingSection: some View {
+
+        heading("Waiting for a reply", detail: "Newest")
+
+        if viewModel.hasLoadedWaiting {
+
+            if viewModel.waiting.isEmpty {
+                note("No posts are waiting for a reply.")
+            }
+
+            ForEach(viewModel.waiting) { post in
+                waitingCard(post)
+                    .exploreRow()
+            }
+        }
+    }
+
+    private func waitingCard(_ post: Post) -> some View {
+
+        let username = post.author?.username ?? "Unknown"
+        let replies = post.replyCount == 1 ? "1 reply" : "\(post.replyCount) replies"
+        let footer = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xs))
+            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.sm))
+
+        return VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
+
+            Button {
+                openPostRoute?(.discussion(post.id))
+            } label: {
+                VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
+                    cardHeader(post, username: username)
+                    Text(post.content)
+                        .font(RawdeaTypography.postBody)
+                        .foregroundStyle(RawdeaPalette.primaryText)
+                        .lineLimit(3)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Opens the post")
+
+            footer {
+                Text(replies)
+                    .font(RawdeaTypography.metadata.weight(post.replyCount == 0 ? .semibold : .regular))
+                    .foregroundStyle(post.replyCount == 0
+                        ? Self.noReplies
+                        : RawdeaPalette.secondaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    openPostRoute?(.discussion(post.id))
+                } label: {
+                    Text("Reply")
+                        .font(RawdeaTypography.metadata.weight(.semibold))
+                        .foregroundStyle(RawdeaPalette.onPrimaryFill)
+                        .padding(.horizontal, RawdeaSpacing.md)
+                        .padding(.vertical, RawdeaSpacing.xs)
+                        .background(
+                            RawdeaPalette.primaryFill,
+                            in: RoundedRectangle(cornerRadius: RawdeaSpacing.buttonRadius)
+                        )
+                        // The pill looks small but keeps a full target.
+                        .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Reply to \(username)")
+            }
+        }
+        .padding(.horizontal, RawdeaSpacing.sm)
+        .padding(.top, RawdeaSpacing.sm)
+        .padding(.bottom, RawdeaSpacing.xxs)
+        .overlay {
+            RoundedRectangle(cornerRadius: RawdeaSpacing.md)
+                .strokeBorder(RawdeaPalette.divider)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func cardHeader(_ post: Post, username: String) -> some View {
+
+        HStack(alignment: .top, spacing: RawdeaSpacing.sm) {
+
+            if !dynamicTypeSize.isAccessibilitySize {
+                RawdeaInitialAvatar(
+                    name: username,
+                    colorName: post.author?.displayName,
+                    url: post.author?.avatarUrl
+                )
+            }
+
+            VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+
+                RawdeaWrapLayout(spacing: RawdeaSpacing.xs) {
+                    Text(username)
+                        .font(RawdeaTypography.authorName)
+                        .foregroundStyle(RawdeaPalette.primaryText)
+                    Text(post.kind.title)
+                        .font(RawdeaTypography.caption.weight(.semibold))
+                        .foregroundStyle(RawdeaPalette.secondaryText)
+                        .padding(.horizontal, RawdeaSpacing.xs)
+                        .background(RawdeaPalette.surface, in: Capsule())
+                }
+
+                Text("\(Text(post.project?.name ?? "Project").bold().foregroundStyle(RawdeaPalette.link)) · \(PostRowView.shortAge(of: post.createdAt, at: .now))")
+                    .font(RawdeaTypography.metadata)
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+            }
+        }
+    }
+
+    // MARK: - Projects to follow
+
+    @ViewBuilder
+    private var projectSection: some View {
+
+        heading("Projects to follow")
+
+        stageChips
+            .exploreRow(insets: EdgeInsets())
+
+        if !viewModel.hasLoadedProjects {
+
+            if viewModel.errorMessage == nil {
+                loading("Loading Projects...")
+            }
+
+        } else {
+
+            if viewModel.projects.isEmpty {
+                note(viewModel.stage == nil
+                     ? "No new Projects to follow."
+                     : "No new Projects at this stage.")
+            }
+
+            ForEach(viewModel.projects) { item in
+                projectRow(item)
+                    .listRowBackground(RawdeaPalette.canvas)
+                    .listRowSeparatorTint(RawdeaPalette.divider)
+            }
+        }
+    }
+
     private var stageChips: some View {
 
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: RawdeaSpacing.xs) {
-                RawdeaChip(title: "All stages", isSelected: stage == nil) {
-                    stage = nil
+                RawdeaChip(title: "All stages", isSelected: viewModel.stage == nil) {
+                    viewModel.select(nil)
                 }
                 ForEach(ProjectStage.allCases, id: \.self) { item in
-                    RawdeaChip(title: item.title, isSelected: stage == item) {
-                        stage = item
+                    RawdeaChip(title: item.title, isSelected: viewModel.stage == item) {
+                        viewModel.select(item)
                     }
                 }
             }
@@ -181,23 +243,7 @@ struct ExploreHomeSections: View {
         .accessibilityLabel("Project stage")
     }
 
-    private func heading(_ title: String) -> some View {
-        Text(title)
-            .font(RawdeaTypography.secondary.weight(.medium))
-            .foregroundStyle(RawdeaPalette.secondaryText)
-            .accessibilityAddTraits(.isHeader)
-            .exploreRow()
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .font(RawdeaTypography.secondary)
-            .foregroundStyle(RawdeaPalette.secondaryText)
-            .padding(.vertical, RawdeaSpacing.sm)
-            .exploreRow()
-    }
-
-    private func projectRow(_ item: ActiveProject) -> some View {
+    private func projectRow(_ item: ListedProject) -> some View {
 
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xs))
@@ -206,12 +252,12 @@ struct ExploreHomeSections: View {
         return layout {
 
             Button {
-                openPostRoute?(.project(item.project.id))
+                openPostRoute?(.project(item.id))
             } label: {
                 RawdeaProjectSummary(
                     project: item.project,
-                    snippet: item.latest.content,
-                    updatedAt: item.latest.createdAt
+                    snippet: item.latest?.content,
+                    updatedAt: item.latest?.createdAt
                 )
                 .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
                 .contentShape(Rectangle())
@@ -220,54 +266,62 @@ struct ExploreHomeSections: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens Project")
 
-            if item.project.userId != viewModel.viewerId {
-                RawdeaFollowButton(
-                    isFollowing: viewModel.followedIds.contains(item.id),
-                    isUpdating: viewModel.updatingId == item.id,
-                    isCompact: true,
-                    followLabel: "Follow \(item.project.name)",
-                    unfollowLabel: "Unfollow \(item.project.name)"
-                ) {
-                    Task { await viewModel.toggleFollow(item.id) }
-                }
+            RawdeaFollowButton(
+                isFollowing: viewModel.followedIds.contains(item.id),
+                isUpdating: viewModel.updatingId == item.id,
+                isCompact: true,
+                followLabel: "Follow \(item.project.name)",
+                unfollowLabel: "Unfollow \(item.project.name)"
+            ) {
+                Task { await viewModel.toggleFollow(item.id) }
             }
         }
     }
 
-    private func questionRow(_ post: Post) -> some View {
+    // MARK: - Rows
 
-        let answers = post.replyCount == 1 ? "1 answer" : "\(post.replyCount) answers"
+    private func refreshError(_ message: String) -> some View {
 
-        return Button {
-            openPostRoute?(.discussion(post.id))
-        } label: {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xxs))
-                : AnyLayout(HStackLayout(alignment: .top, spacing: RawdeaSpacing.sm))
+        VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
+            RawdeaInlineError(message: "Couldn't refresh Explore. \(message)")
+            Button("Retry") {
+                Task { await viewModel.load() }
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+        }
+        .exploreRow()
+    }
 
-            layout {
-                VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                    Text("\(Image(systemName: PostKind.question.symbol)) \(Text(post.project?.name ?? "Project").bold().foregroundStyle(RawdeaPalette.link)) · Open")
-                        .font(RawdeaTypography.metadata.weight(.medium))
-                        .foregroundStyle(RawdeaPalette.secondaryText)
-                    Text(post.content)
-                        .font(RawdeaTypography.secondary)
-                        .foregroundStyle(RawdeaPalette.primaryText)
-                        .lineLimit(2)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private func loading(_ title: String) -> some View {
+        RawdeaLoadingIndicator(title)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, RawdeaSpacing.xl)
+            .exploreRow()
+    }
 
-                Text(answers)
+    private func heading(_ title: String, detail: String? = nil) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title)
+                .font(RawdeaTypography.secondary.weight(.semibold))
+                .foregroundStyle(RawdeaPalette.primaryText)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: RawdeaSpacing.xs)
+            if let detail {
+                Text(detail)
                     .font(RawdeaTypography.metadata)
                     .foregroundStyle(RawdeaPalette.secondaryText)
             }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget, alignment: .leading)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Opens the question")
+        .exploreRow()
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(RawdeaTypography.secondary)
+            .foregroundStyle(RawdeaPalette.secondaryText)
+            .padding(.vertical, RawdeaSpacing.sm)
+            .exploreRow()
     }
 }
 
