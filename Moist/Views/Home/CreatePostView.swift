@@ -164,19 +164,19 @@ struct CreatePostView: View {
 
         NavigationStack {
 
-            ScrollView {
-
-                Group {
-                    if let reason = viewModel.heldReason {
-                        heldNote(reason)
-                    } else {
-                        composerBody
-                    }
+            Group {
+                // The editor fills the screen. Held notes and very
+                // large text scroll instead.
+                if let reason = viewModel.heldReason {
+                    ScrollView { padded(heldNote(reason)) }
+                } else if dynamicTypeSize.isAccessibilitySize {
+                    ScrollView { padded(composerBody) }
+                } else {
+                    padded(composerBody)
                 }
-                .padding(.horizontal, RawdeaSpacing.screenInset)
-                .padding(.vertical, RawdeaSpacing.sm)
             }
             .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(
                 RawdeaPalette.canvas
                     .ignoresSafeArea()
@@ -205,11 +205,23 @@ struct CreatePostView: View {
                     }
                 }
 
+                if #available(iOS 26.0, *) {
+                    // The pill draws its own background.
+                    postToolbarItem
+                        .sharedBackgroundVisibility(.hidden)
+                } else {
+                    postToolbarItem
+                }
             }
-            // Post stays above the keyboard.
+            // The tools stay above the keyboard.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if viewModel.heldReason == nil {
-                    postBar
+                    toolRow
+                }
+            }
+            .onChange(of: viewModel.isPublishing) { _, isPublishing in
+                if isPublishing {
+                    AccessibilityNotification.Announcement("Posting").post()
                 }
             }
             .task {
@@ -352,113 +364,108 @@ struct CreatePostView: View {
 
     // MARK: - Layout
 
-    /// An avatar with its thread line beside who, where and what.
+    private func padded(_ content: some View) -> some View {
+
+        content
+            .padding(.horizontal, RawdeaSpacing.screenInset)
+            .padding(.vertical, RawdeaSpacing.sm)
+    }
+
+    /// Who and where, then the text.
     private var composerBody: some View {
 
-        HStack(alignment: .top, spacing: RawdeaSpacing.sm) {
+        VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
 
-            if !dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: RawdeaSpacing.xs) {
+            HStack(alignment: .top, spacing: RawdeaSpacing.sm) {
+
+                if !dynamicTypeSize.isAccessibilitySize {
                     RawdeaInitialAvatar(
                         name: authorName ?? "?",
                         colorName: authorDisplayName,
                         url: authorAvatarUrl
                     )
-                    Capsule()
-                        .fill(RawdeaPalette.divider)
-                        .frame(width: 2)
-                        .frame(maxHeight: .infinity)
-                        .accessibilityHidden(true)
+                }
+
+                VStack(alignment: .leading, spacing: 0) {
+
+                    if let authorName {
+                        Text(authorName)
+                            .font(RawdeaTypography.authorName)
+                            .foregroundStyle(RawdeaPalette.primaryText)
+                    }
+
+                    projectChip
                 }
             }
 
-            VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
+            if let projectCheckMessage {
+                RawdeaInlineError(message: projectCheckMessage)
+            } else if needsProjectCheck {
+                ProgressView("Checking draft Project…")
+            }
 
-                if let authorName {
-                    Text(authorName)
-                        .font(RawdeaTypography.authorName)
-                        .foregroundStyle(RawdeaPalette.primaryText)
-                }
+            RawdeaPostEditor(
+                content: $content,
+                placeholder: placeholder,
+                isEnabled: !viewModel.isPublishing,
+                isPlain: true
+            )
 
-                projectChip
+            if let caption {
+                Text(caption)
+                    .font(RawdeaTypography.caption)
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
-                if let projectCheckMessage {
-                    RawdeaInlineError(message: projectCheckMessage)
-                } else if needsProjectCheck {
-                    ProgressView("Checking draft Project…")
-                }
-
-                kindPicker
-
-                RawdeaPostEditor(
-                    content: $content,
-                    placeholder: placeholder,
-                    isEnabled: !viewModel.isPublishing,
-                    isPlain: true
-                )
-
-                kindDetails
-
-                if let error = viewModel.errorMessage {
-                    RawdeaInlineError(message: error)
-                }
+            if let error = viewModel.errorMessage {
+                RawdeaInlineError(message: error)
             }
         }
     }
 
-    private var postBar: some View {
+    // MARK: - Post button
 
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: RawdeaSpacing.xs))
-            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.sm))
+    private var postToolbarItem: ToolbarItem<Void, some View> {
 
-        return layout {
+        ToolbarItem(placement: .confirmationAction) {
+            if viewModel.heldReason == nil {
+                postButton
+            }
+        }
+    }
 
-            Text("Every idea goes in a Project")
-                .font(RawdeaTypography.metadata)
-                .foregroundStyle(RawdeaPalette.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private var postButton: some View {
 
-            Button {
-                Task { await publish() }
-            } label: {
-                HStack(spacing: RawdeaSpacing.xs) {
-                    if viewModel.isPublishing {
-                        ProgressView()
-                            .tint(RawdeaPalette.onAccent)
-                    }
-                    Text(viewModel.isPublishing ? "Posting…" : "Post")
+        let isActive = canPublish || viewModel.isPublishing
+
+        return Button {
+            Task { await publish() }
+        } label: {
+            HStack(spacing: RawdeaSpacing.xxs) {
+                if viewModel.isPublishing {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(RawdeaPalette.onAccent)
                 }
-                .font(RawdeaTypography.authorName)
-                .foregroundStyle(canPublish || viewModel.isPublishing
-                    ? RawdeaPalette.onAccent
-                    : RawdeaPalette.secondaryText)
-                .padding(.horizontal, RawdeaSpacing.lg)
-                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
-                .background(
-                    canPublish || viewModel.isPublishing
-                        ? RawdeaPalette.accent
-                        : RawdeaPalette.surface,
-                    in: RoundedRectangle(cornerRadius: RawdeaSpacing.buttonRadius)
-                )
+                Text(viewModel.isPublishing ? "Posting…" : "Post")
             }
-            .buttonStyle(.plain)
-            .disabled(!canPublish)
+            .font(RawdeaTypography.authorName)
+            .foregroundStyle(isActive
+                ? RawdeaPalette.onAccent
+                : RawdeaPalette.secondaryText)
+            .fixedSize()
+            .padding(.horizontal, RawdeaSpacing.md)
+            .padding(.vertical, RawdeaSpacing.xs)
+            .background(
+                isActive ? RawdeaPalette.accent : RawdeaPalette.surface,
+                in: Capsule()
+            )
+            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, RawdeaSpacing.screenInset)
-        .padding(.vertical, RawdeaSpacing.xs)
-        .background(RawdeaPalette.canvas)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(RawdeaPalette.divider)
-                .frame(height: 1)
-                .accessibilityHidden(true)
-        }
-        .onChange(of: viewModel.isPublishing) { _, isPublishing in
-            if isPublishing {
-                AccessibilityNotification.Announcement("Posting").post()
-            }
-        }
+        .buttonStyle(.plain)
+        .disabled(!canPublish)
     }
 
     private func loadAuthorName() async {
@@ -519,59 +526,100 @@ struct CreatePostView: View {
         )
     }
 
-    // MARK: - Kind
+    // MARK: - Tool row
 
-    private var kindPicker: some View {
+    private var toolRow: some View {
 
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: RawdeaSpacing.xs) {
-                ForEach(kinds, id: \.self) { item in
-                    RawdeaChip(
-                        title: item.title,
-                        symbol: item.symbol,
-                        isSelected: kind == item
-                    ) {
-                        kind = item
-                    }
-                }
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: RawdeaSpacing.xs))
+            : AnyLayout(HStackLayout(spacing: RawdeaSpacing.sm))
+
+        return layout {
+
+            kindMenu
+
+            if let nextStage, let current = selectedProject?.stage {
+                stageChoice(current: current, next: nextStage)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
-        .disabled(viewModel.isPublishing)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Post type")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, RawdeaSpacing.screenInset)
+        .padding(.vertical, RawdeaSpacing.xs)
+        .background(RawdeaPalette.canvas)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(RawdeaPalette.divider)
+                .frame(height: 1)
+                .accessibilityHidden(true)
+        }
     }
 
-    @ViewBuilder
-    private var kindDetails: some View {
+    private var kindMenu: some View {
 
-        if isContribution {
-
-            detailText("Need a decision? Post a Question and the owner decides.")
-        }
-
-        if let nextStage, let current = selectedProject?.stage {
-
-            VStack(alignment: .leading, spacing: RawdeaSpacing.xs) {
-
-                Text("Project stage")
-                    .font(RawdeaTypography.secondary.weight(.medium))
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-
-                stageChoice(current: current, next: nextStage)
-
-                detailText(movesStage
-                    ? "Followers will see \"\(selectedProject?.name ?? "Project") moved to \(nextStage.title)\" on Home."
-                    : "The stage stays the same.")
-
-                if movesStage, !creditedNames.isEmpty {
-                    detailText("\(CreditNames.sentence(creditedNames)) will be named.")
+        Menu {
+            ForEach(kinds, id: \.self) { item in
+                Toggle(isOn: Binding(
+                    get: { kind == item },
+                    set: { _ in kind = item }
+                )) {
+                    Text(item.title)
+                    Text(description(of: item))
+                    Image(systemName: item.symbol)
                 }
             }
-
-        } else if kind == .question {
-
-            detailText("People can answer. You pick the best answer and the question closes as Answered.")
+        } label: {
+            HStack(spacing: RawdeaSpacing.xxs) {
+                Image(systemName: kind.symbol)
+                    .accessibilityHidden(true)
+                Text(kind.title)
+                Image(systemName: "chevron.down")
+                    .font(RawdeaTypography.caption)
+                    .accessibilityHidden(true)
+            }
+            .font(RawdeaTypography.secondary.weight(.semibold))
+            .foregroundStyle(RawdeaPalette.primaryText)
+            .fixedSize()
+            .padding(.horizontal, RawdeaSpacing.sm)
+            .padding(.vertical, RawdeaSpacing.xs)
+            .overlay {
+                Capsule().strokeBorder(RawdeaPalette.activityOutline)
+            }
+            .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+            .contentShape(Rectangle())
         }
+        .menuOrder(.fixed)
+        .disabled(viewModel.isPublishing)
+        .accessibilityLabel("Post type, \(kind.title)")
+    }
+
+    private func description(of kind: PostKind) -> String {
+        switch kind {
+        case .note: "A thought or an idea"
+        case .question: "Ask, then pick the best answer"
+        case .progress: "Share what changed"
+        case .decision: "Record a choice and why"
+        }
+    }
+
+    /// The one line that explains the current choice, when there is one.
+    private var caption: String? {
+
+        if let nextStage {
+            guard movesStage else { return nil }
+            let moved = "Followers will see \"\(selectedProject?.name ?? "Project") moved to \(nextStage.title)\" on Home."
+            return creditedNames.isEmpty
+                ? moved
+                : "\(moved) \(CreditNames.sentence(creditedNames)) will be named."
+        }
+
+        if kind == .question {
+            return "People can answer. You pick the best answer and the question closes as Answered."
+        }
+
+        return isContribution
+            ? "Need a decision? Post a Question and the owner decides."
+            : nil
     }
 
     private func stageChoice(
@@ -606,27 +654,22 @@ struct CreatePostView: View {
             movesStage = moves
         } label: {
             Text(title)
-                .font(RawdeaTypography.secondary.weight(.semibold))
+                .font(RawdeaTypography.caption.weight(.semibold))
                 .foregroundStyle(isSelected
                     ? RawdeaPalette.primaryText
                     : RawdeaPalette.secondaryText)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(RawdeaSpacing.xs)
-                .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget, maxHeight: .infinity)
+                // One line beside the kind menu; very large text wraps.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, RawdeaSpacing.xxs)
+                .padding(.vertical, RawdeaSpacing.xs)
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: RawdeaSpacing.minimumTouchTarget, maxHeight: .infinity)
                 .background(isSelected ? RawdeaPalette.surface : RawdeaPalette.canvas)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func detailText(_ text: String) -> some View {
-
-        Text(text)
-            .font(RawdeaTypography.metadata)
-            .foregroundStyle(RawdeaPalette.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - Dismissal
