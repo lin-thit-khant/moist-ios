@@ -32,58 +32,40 @@ final class NotificationsViewModel: ObservableObject {
 
     @Published private(set) var isMarkingAll = false
 
-    @Published private(set) var updatingIds:
-        Set<UUID> = []
-
     // MARK: - Errors
 
     @Published private(set) var errorMessage: String?
 
     @Published private(set) var actionErrorMessage: String?
 
-    private let service: NotificationService
-    private let heldPostService: HeldPostService
+    private let service: NotificationServicing
+    private let heldPostService: HeldPostServicing
 
     // Identifies the latest badge request.
     private var badgeRequestID = UUID()
 
+    // Read here, so a reload that overtakes the write
+    // doesn't bring the unread mark back.
+    private var readIds: Set<UUID> = []
+
     init(
-        service: NotificationService =
-            NotificationService(),
-        heldPostService: HeldPostService? =
-            nil
+        service: NotificationServicing? = nil,
+        heldPostService: HeldPostServicing? = nil
     ) {
 
-        self.service = service
+        self.service = service ?? NotificationService()
         self.heldPostService = heldPostService ?? HeldPostService()
     }
 
     private var isBusy: Bool {
 
-        isLoading ||
-        isMarkingAll ||
-        !updatingIds.isEmpty
+        isLoading || isMarkingAll
     }
 
-    // MARK: - Revalidate notifications
+    var canMarkAllRead: Bool {
 
-    func reloadVisibleNotifications() async {
-
-        guard !isBusy else {
-            return
-        }
-
-        // Clear potentially outdated rows before
-        // checking their current visibility.
-
-        notifications = []
-        heldNotices = []
-        hasLoaded = false
-
-        // Do not set unreadCount to zero here.
-        // Keep the last confirmed badge value.
-
-        await loadNotifications()
+        unreadCount > 0 ||
+        notifications.contains { !$0.isRead }
     }
 
     // MARK: - Load notifications
@@ -111,16 +93,17 @@ final class NotificationsViewModel: ObservableObject {
                 .fetchNotifications()
 
             // A server without hold-for-review still shows Activity.
-            let held = (try? await heldPostService.fetchMine()) ?? []
+            let held = try? await heldPostService.fetchMine()
 
             try Task.checkCancellation()
 
-            notifications = loaded
-            heldNotices = held
+            // Rows are replaced only once the new ones are here.
+            notifications = marked(loaded, read: readIds)
+            heldNotices = held ?? heldNotices
             hasLoaded = true
 
             // Results on screen count as read.
-            if held.contains(where: { !$0.seen }) {
+            if let held, held.contains(where: { !$0.seen }) {
                 try? await heldPostService.markSeen()
             }
 
@@ -184,77 +167,54 @@ final class NotificationsViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Mark one as read
+    // MARK: - Mark as read
 
+    /// Marks rows read at once and saves in the background, so
+    /// opening a row never waits. If the save fails, the server's
+    /// count and the next reload bring the unread mark back.
     @discardableResult
     func markAsRead(
-        notificationId: UUID
-    ) async -> Bool {
+        _ ids: [UUID]
+    ) -> Task<Void, Never>? {
 
-        guard !isBusy,
-              let existing = notifications.first(
-                where: {
-                    $0.id == notificationId
-                }
-              ) else {
+        let unread = notifications
+            .filter { ids.contains($0.id) && !$0.isRead }
+            .map(\.id)
 
-            return false
+        guard !unread.isEmpty else {
+            return nil
         }
 
-        actionErrorMessage = nil
-
-        if existing.isRead {
-
-            return true
-        }
-
-        updatingIds.insert(notificationId)
+        readIds.formUnion(unread)
+        notifications = marked(notifications, read: readIds)
+        unreadCount = max(0, unreadCount - unread.count)
 
         // Older badge results are no longer valid.
         badgeRequestID = UUID()
 
-        defer {
+        return Task {
 
-            updatingIds.remove(notificationId)
-        }
-
-        do {
-
-            try await service.markAsRead(
-                notificationId: notificationId
-            )
-
-            if let index =
-                notifications.firstIndex(
-                    where: {
-                        $0.id == notificationId
-                    }
-                ) {
-
-                notifications[index].isRead = true
+            do {
+                try await service.markAsRead(notificationIds: unread)
+            } catch {
+                readIds.subtract(unread)
             }
 
-            // Update immediately after the
-            // successful database mutation.
-
-            unreadCount = max(
-                0,
-                unreadCount - 1
-            )
-
-            // Reconcile with the server, including
-            // notifications that may have arrived.
-
             await updateUnreadCount()
+        }
+    }
 
-            return true
+    private func marked(
+        _ items: [RawdeaNotification],
+        read ids: Set<UUID>
+    ) -> [RawdeaNotification] {
 
-        } catch {
-
-            actionErrorMessage =
-                error.localizedDescription
-
-            return false
+        items.map { item in
+            var item = item
+            if ids.contains(item.id) {
+                item.isRead = true
+            }
+            return item
         }
     }
 
@@ -262,12 +222,7 @@ final class NotificationsViewModel: ObservableObject {
 
     func markAllAsRead() async {
 
-        guard !isBusy,
-              unreadCount > 0 ||
-              notifications.contains(
-                where: { !$0.isRead }
-              ) else {
-
+        guard !isBusy, canMarkAllRead else {
             return
         }
 
@@ -285,10 +240,8 @@ final class NotificationsViewModel: ObservableObject {
 
             try await service.markAllAsRead()
 
-            for index in notifications.indices {
-
-                notifications[index].isRead = true
-            }
+            readIds.formUnion(notifications.map(\.id))
+            notifications = marked(notifications, read: readIds)
 
             unreadCount = 0
 

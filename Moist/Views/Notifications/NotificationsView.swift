@@ -12,8 +12,6 @@ struct NotificationsView: View {
     @ObservedObject var viewModel:
         NotificationsViewModel
 
-    @State private var openingNotificationId: UUID?
-
     @State private var navigationError: String?
 
     @State private var filter = RawdeaActivityFilter.all
@@ -23,14 +21,6 @@ struct NotificationsView: View {
 
     @Environment(\.scenePhase)
     private var scenePhase
-
-    private var isBusy: Bool {
-
-        openingNotificationId != nil ||
-        viewModel.isLoading ||
-        viewModel.isMarkingAll ||
-        !viewModel.updatingIds.isEmpty
-    }
 
     private var visibleGroups: [RawdeaActivityGroup] {
         RawdeaActivityGroup.grouping(
@@ -175,15 +165,27 @@ struct NotificationsView: View {
         )
         .navigationTitle("Activity")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar {
+            if viewModel.canMarkAllRead {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Mark all read") {
+                        Task {
+                            await viewModel.markAllAsRead()
+                        }
+                    }
+                    .disabled(viewModel.isLoading || viewModel.isMarkingAll)
+                }
+            }
+        }
 
-        // Preserve visibility revalidation.
+        // Revalidate visibility, keeping the rows and scroll
+        // position until the new ones arrive.
 
         .onAppear {
 
             Task {
 
-                await viewModel
-                    .reloadVisibleNotifications()
+                await viewModel.loadNotifications()
             }
         }
 
@@ -195,16 +197,11 @@ struct NotificationsView: View {
 
             Task {
 
-                await viewModel
-                    .reloadVisibleNotifications()
+                await viewModel.loadNotifications()
             }
         }
 
         .rawdeaRefreshable {
-
-            guard openingNotificationId == nil else {
-                return
-            }
 
             await viewModel.loadNotifications()
         }
@@ -311,30 +308,14 @@ struct NotificationsView: View {
 
         Button {
 
-            Task {
-
-                // The whole row is read together.
-                for other in group.notifications.dropFirst() where !other.isRead {
-                    _ = await viewModel.markAsRead(notificationId: other.id)
-                }
-
-                await openNotification(
-                    group.latest
-                )
-            }
+            open(group)
 
         } label: {
 
-            RawdeaActivityCard(
-                group: group,
-                isOpening:
-                    openingNotificationId ==
-                    group.id
-            )
-            .contentShape(Rectangle())
+            RawdeaActivityCard(group: group)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isBusy)
         .accessibilityHint(
             "Opens the related activity"
         )
@@ -348,42 +329,25 @@ struct NotificationsView: View {
         )
         .listRowSeparatorTint(RawdeaPalette.divider)
         .listRowBackground(
-            RawdeaPalette.canvas
+            group.isRead
+                ? RawdeaPalette.canvas
+                : RawdeaPalette.unreadTint
         )
     }
 
     // MARK: - Open notification
 
-    @MainActor
-    private func openNotification(
-        _ notification: RawdeaNotification
-    ) async {
-
-        guard !isBusy else {
-            return
-        }
-
-        openingNotificationId = notification.id
+    private func open(
+        _ group: RawdeaActivityGroup
+    ) {
 
         navigationError = nil
 
-        defer {
-
-            openingNotificationId = nil
-        }
-
-        let didRead = await viewModel.markAsRead(
-            notificationId: notification.id
-        )
-
-        guard didRead else {
-            // Keep the user on Activity if the
-            // read mutation fails.
-            return
-        }
+        // The whole row is read together.
+        viewModel.markAsRead(group.notifications.map(\.id))
 
         guard let route = destination(
-            for: notification
+            for: group.latest
         ) else {
 
             navigationError =

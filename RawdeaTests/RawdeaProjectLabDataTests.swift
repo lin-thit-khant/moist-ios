@@ -450,6 +450,14 @@ final class RawdeaProjectLabDataTests: XCTestCase {
         XCTAssertEqual(moves.map(\.stage), [.shipped])
         XCTAssertEqual(moves.first?.message, "Bell moved to Shipped")
 
+        // A whole group is read in one write.
+        XCTAssertGreaterThan(received.count, 1)
+        try await reader.activity.markAsRead(
+            notificationIds: received.map(\.id)
+        )
+        let stillUnread = try await reader.activity.fetchUnreadCount()
+        XCTAssertEqual(stillUnread, 0)
+
         let unrelated = try await bystander.activity.fetchNotifications()
         XCTAssertTrue(unrelated.isEmpty)
 

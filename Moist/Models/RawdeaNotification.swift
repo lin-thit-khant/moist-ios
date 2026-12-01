@@ -30,11 +30,15 @@ enum RawdeaActivityFilter: String, CaseIterable {
 
     case all
     case answers
-    case projects
     case likes
+    case projects
 
     var title: String {
-        self == .likes ? "Boosts" : rawValue.capitalized
+        switch self {
+        case .answers: "Replies"
+        case .likes: "Boosts"
+        default: rawValue.capitalized
+        }
     }
 }
 
@@ -113,7 +117,7 @@ struct RawdeaNotification: Identifiable, Decodable {
         actor?.username ?? "Someone"
     }
 
-        private var isAnswer: Bool {
+    private var isAnswer: Bool {
         kind == .postComment && post?.kind == .question
     }
 
@@ -236,7 +240,7 @@ struct RawdeaNotification: Identifiable, Decodable {
         case .all:
             return true
         case .answers:
-            return kind == .bestAnswer || isAnswer
+            return kind == .bestAnswer || kind == .postComment
         case .projects:
             return [
                 .stageChange, .projectFollow, .suggestionsWaiting,

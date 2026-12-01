@@ -8,12 +8,10 @@
 
 import SwiftUI
 
-/// One flat Activity row. Unread rows carry the accent dot.
+/// One flat Activity row. Unread rows carry a blue dot.
 struct RawdeaActivityCard: View {
 
     let group: RawdeaActivityGroup
-
-    var isOpening: Bool = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -58,15 +56,10 @@ struct RawdeaActivityCard: View {
                 age
             }
 
-            if isOpening {
-
-                ProgressView()
-                    .accessibilityHidden(true)
-
-            } else if !group.isRead {
+            if !group.isRead {
 
                 Circle()
-                    .fill(RawdeaPalette.activityRed)
+                    .fill(RawdeaPalette.link)
                     .frame(width: RawdeaSpacing.xs, height: RawdeaSpacing.xs)
                     .padding(.top, RawdeaSpacing.xs)
                     .accessibilityHidden(true)

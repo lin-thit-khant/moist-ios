@@ -162,6 +162,9 @@ enum RawdeaPalette {
     /// Every Project name, wherever it is shown.
     static let link = Color(uiColor: .link)
 
+    /// Behind an unread Activity row.
+    static let unreadTint = link.opacity(0.08)
+
     // MARK: - Semantic status
 
     // Status colors remain distinct from branding.

@@ -6,8 +6,15 @@
 import Foundation
 import Supabase
 
+/// The author's side of held posts, as Activity uses it.
+protocol HeldPostServicing {
+    func fetchMine() async throws -> [HeldPostNotice]
+    func markSeen() async throws
+    func askForSecondLook(id: UUID) async throws
+}
+
 /// Posts waiting for a moderator. The server enforces every rule.
-struct HeldPostService {
+struct HeldPostService: HeldPostServicing {
 
     private let client: SupabaseClient
 

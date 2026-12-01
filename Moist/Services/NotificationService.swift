@@ -9,7 +9,15 @@
 import Foundation
 import Supabase
 
-struct NotificationService {
+/// What Activity needs from the server.
+protocol NotificationServicing {
+    func fetchNotifications() async throws -> [RawdeaNotification]
+    func fetchUnreadCount() async throws -> Int
+    func markAsRead(notificationIds: [UUID]) async throws
+    func markAllAsRead() async throws
+}
+
+struct NotificationService: NotificationServicing {
 
     private let client: SupabaseClient
 
@@ -30,9 +38,7 @@ struct NotificationService {
 
     // MARK: - Fetch Notifications
 
-    func fetchNotifications(
-        limit: Int = 100
-    ) async throws -> [RawdeaNotification] {
+    func fetchNotifications() async throws -> [RawdeaNotification] {
 
         let userId = try await currentUserId()
 
@@ -72,7 +78,7 @@ struct NotificationService {
             .eq("recipient_id", value: userId)
             .order("created_at", ascending: false)
             .order("id", ascending: false)
-            .limit(limit)
+            .limit(100)
             .execute()
             .value
     }
@@ -97,10 +103,10 @@ struct NotificationService {
         return response.count ?? 0
     }
 
-    // MARK: - Mark One as Read
+    // MARK: - Mark Some as Read
 
     func markAsRead(
-        notificationId: UUID
+        notificationIds: [UUID]
     ) async throws {
 
         let userId = try await currentUserId()
@@ -108,10 +114,8 @@ struct NotificationService {
         try await client
             .from("notifications")
             .update(["is_read": true])
-            .eq("id", value: notificationId)
+            .in("id", values: notificationIds)
             .eq("recipient_id", value: userId)
-            .select("id")
-            .single()
             .execute()
     }
 
