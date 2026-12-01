@@ -94,47 +94,51 @@ struct SafetyService {
 
     // MARK: - Delete Own Account
 
+    /// The server removes the profile photo, then the account.
     func deleteMyAccount() async throws {
 
-        let userId = try await client.auth.session.user.id
-
-        // The database refuses a moderator. Ask first, so that
-        // refusal costs nothing.
-        let isModerator: Bool = try await client
-            .rpc("rawdea_is_moderator")
-            .execute()
-            .value
-
-        guard !isModerator else {
-            throw ModeratorDeletionError()
+        do {
+            try await client.functions.invoke(
+                "delete-account",
+                options: FunctionInvokeOptions(
+                    body: ["confirmation": "DELETE"]
+                )
+            )
+        } catch FunctionsError.httpError(409, _) {
+            throw AccountDeletionError.moderator
+        } catch {
+            // The reply can be lost after the server has finished.
+            guard await accountIsGone() else {
+                throw AccountDeletionError.failed
+            }
         }
+    }
 
-        // The photo goes first: deleting the account leaves its file
-        // in storage, and a failure here must stop the deletion.
-        let profiles = ProfileService(client: client)
-        try await profiles.deleteAvatarFile(userId: userId)
+    private func accountIsGone() async -> Bool {
 
         do {
-            try await client
-                .rpc(
-                    "rawdea_delete_my_account",
-                    params: DeletionParameters(
-                        confirmation: "DELETE"
-                    )
-                )
-                .execute()
+            _ = try await client.auth.user()
+            return false
+        } catch let error as AuthError {
+            return error.errorCode == .userNotFound
         } catch {
-            // The account survived without its photo, so stop
-            // pointing at it.
-            _ = try? await profiles.removeAvatar()
-            throw error
+            return false
         }
     }
 }
 
-private struct ModeratorDeletionError: LocalizedError {
+enum AccountDeletionError: LocalizedError {
+
+    case moderator
+    case failed
+
     var errorDescription: String? {
-        "Remove moderator access before deleting this account."
+        switch self {
+        case .moderator:
+            "Remove moderator access before deleting this account."
+        case .failed:
+            "Couldn't delete your account. Check your connection and try again."
+        }
     }
 }
 
@@ -167,13 +171,5 @@ private struct SafetyReplyParameters: Encodable {
     enum CodingKeys: String, CodingKey {
         case requestId = "p_request_id"
         case response = "p_response"
-    }
-}
-
-private struct DeletionParameters: Encodable {
-    let confirmation: String
-
-    enum CodingKeys: String, CodingKey {
-        case confirmation = "p_confirmation"
     }
 }

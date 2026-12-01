@@ -8,19 +8,6 @@
 
 import SwiftUI
 
-// MARK: - Configure Before App Store Submission
-
-enum RawdeaPublicContact {
-
-    // Replace with your real, monitored email.
-    static let email = ""
-
-    // Replace with working HTTPS pages.
-    static let supportURL = ""
-    static let privacyPolicyURL = ""
-    static let termsURL = ""
-}
-
 // MARK: - Public Safety Information
 
 struct SafetyInformationView: View {

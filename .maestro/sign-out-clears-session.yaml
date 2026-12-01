@@ -7,10 +7,10 @@ appId: me.khant.linthit.Moist
 - tapOn: "^Settings$"
 - scrollUntilVisible:
     element:
-      text: "^Sign out$"
+      text: "^Log out$"
     direction: DOWN
-- tapOn: "^Sign out$"
-- tapOn: "^Sign Out$"
+- tapOn: "^Log out$"
+- tapOn: "^Log Out$"
 - assertVisible: "Continue with email"
 - stopApp
 - launchApp

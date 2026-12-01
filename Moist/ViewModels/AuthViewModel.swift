@@ -18,6 +18,8 @@ final class AuthViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var statusMessage: String?
     @Published private(set) var callBackError: String?
+    /// Shows the "Account deleted" screen once the session is gone.
+    @Published private(set) var accountWasDeleted = false
 
     enum AuthState {
 
@@ -225,6 +227,31 @@ final class AuthViewModel: ObservableObject {
             errorMessage =
                 "We couldn't log you out. Please try again."
         }
+    }
+
+    // MARK: - Account deletion
+
+    /// The account no longer exists on the server, so this only
+    /// clears the session kept on this device.
+    func finishAccountDeletion(userId: UUID?) async {
+
+        // An unsent post must not outlive its account on this device.
+        if let userId {
+            SavedPostDraft.save(nil, for: userId)
+        }
+
+        accountWasDeleted = true
+
+        // The saved session is removed before any request, so a
+        // refusal from the server changes nothing here.
+        try? await SupabaseManager.client.auth
+            .signOut(scope: .local)
+
+        applySession(nil)
+    }
+
+    func dismissAccountDeleted() {
+        accountWasDeleted = false
     }
 
     // MARK: - Request password recovery
@@ -453,6 +480,9 @@ final class AuthViewModel: ObservableObject {
 
             return
         }
+
+        // A later sign-out must not show the deleted screen again.
+        accountWasDeleted = false
 
         // The signed-in interface belongs to
         // this authenticated user's identity.

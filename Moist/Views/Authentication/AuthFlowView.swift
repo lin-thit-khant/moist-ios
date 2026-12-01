@@ -44,11 +44,20 @@ struct AuthFlowView: View {
 
             case .signedOut:
 
-                NavigationStack {
+                if authViewModel.accountWasDeleted {
 
-                    WelcomeView(
-                        authViewModel: authViewModel
-                    )
+                    AccountDeletedView {
+                        authViewModel.dismissAccountDeleted()
+                    }
+
+                } else {
+
+                    NavigationStack {
+
+                        WelcomeView(
+                            authViewModel: authViewModel
+                        )
+                    }
                 }
 
             case .signedIn:

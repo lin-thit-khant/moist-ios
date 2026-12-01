@@ -29,6 +29,9 @@ struct RawdeaSettingsView: View {
 
     private let notificationService = NotificationService()
 
+    // For "Edit profile", which needs the loaded profile.
+    @StateObject private var profileViewModel = ProfileViewModel()
+
     private var appVersion: String {
 
         let version = Bundle.main.object(
@@ -67,6 +70,8 @@ struct RawdeaSettingsView: View {
 
             signOutSection
 
+            versionFooter
+
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -86,6 +91,8 @@ struct RawdeaSettingsView: View {
 
             await loadPreferences()
         }
+        // Runs again on the way back from Edit profile.
+        .task { await profileViewModel.loadProfile() }
         .task {
             guard isModerator == nil else { return }
             do {
@@ -107,14 +114,14 @@ struct RawdeaSettingsView: View {
         // MARK: - Log out confirmation
 
         .confirmationDialog(
-            "Sign out of Rawdea?",
+            "Log out of Rawdea?",
             isPresented:
                 $showLogoutConfirmation,
             titleVisibility: .visible
         ) {
 
             Button(
-                "Sign Out",
+                "Log Out",
                 role: .destructive
             ) {
 
@@ -139,7 +146,7 @@ struct RawdeaSettingsView: View {
         // MARK: - Logout failure
 
         .alert(
-            "Couldn't sign out",
+            "Couldn't log out",
             isPresented: Binding(
                 get: {
 
@@ -166,11 +173,11 @@ struct RawdeaSettingsView: View {
         }
     }
 
-    // MARK: - Safety and privacy
+    // MARK: - Safety
 
     private var safetySection: some View {
 
-        Section("Privacy and safety") {
+        Section("Safety") {
 
             NavigationLink {
 
@@ -179,12 +186,22 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                detailRow(
-                    title: "Blocked people",
-                    detail: blockedCount.map {
-                        $0 == 0 ? "None" : "\($0)"
-                    }
-                )
+                iconRow("nosign", "Blocked accounts", value: blockedCount.map {
+                    $0 == 0 ? "None" : "\($0)"
+                })
+            }
+            .listRowBackground(
+                RawdeaPalette.canvas
+            )
+
+            NavigationLink {
+
+                SafetyInformationView()
+                    .rawdeaFlatBackButton()
+
+            } label: {
+
+                iconRow("book", "Community guidelines")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
@@ -197,9 +214,7 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                settingsRow(
-                    title: "Report a problem"
-                )
+                iconRow("flag", "Report a problem")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
@@ -220,10 +235,7 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                detailRow(
-                    title: "Reports",
-                    detail: "Held posts and reports waiting"
-                )
+                iconRow("shield", "Reports")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
@@ -236,10 +248,7 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                detailRow(
-                    title: "Safety inbox",
-                    detail: "Appeals and problems from people"
-                )
+                iconRow("tray", "Safety inbox")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
@@ -253,20 +262,40 @@ struct RawdeaSettingsView: View {
 
         Section("Account") {
 
-            VStack(alignment: .leading, spacing: RawdeaSpacing.xxs) {
-                Text("Email")
-                    .font(RawdeaTypography.body)
-                    .foregroundStyle(RawdeaPalette.primaryText)
-                Text(email ?? "—")
-                    .font(RawdeaTypography.metadata)
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-                    .textSelection(.enabled)
+            NavigationLink {
+
+                if let profile = profileViewModel.profile {
+                    EditProfileView(
+                        viewModel: profileViewModel,
+                        profile: profile
+                    )
+                }
+
+            } label: {
+
+                iconRow("person", "Edit profile")
             }
-            .frame(maxWidth: .infinity, minHeight: RawdeaSpacing.minimumTouchTarget, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .disabled(profileViewModel.profile == nil)
             .listRowBackground(
                 RawdeaPalette.canvas
             )
+
+            if profileViewModel.profile == nil &&
+                profileViewModel.errorMessage != nil {
+
+                Button("Couldn't load your profile. Retry") {
+                    Task { await profileViewModel.loadProfile() }
+                }
+                .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+                .listRowBackground(RawdeaPalette.canvas)
+            }
+
+            iconRow("envelope", "Email", value: email ?? "\u{2014}")
+                .textSelection(.enabled)
+                .accessibilityElement(children: .combine)
+                .listRowBackground(
+                    RawdeaPalette.canvas
+                )
 
             NavigationLink {
 
@@ -274,7 +303,7 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                settingsRow(title: "Password")
+                iconRow("key", "Password")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
@@ -286,7 +315,7 @@ struct RawdeaSettingsView: View {
 
     private var notificationsSection: some View {
 
-        Section("Notify me about") {
+        Section("Notifications") {
 
             if preferences != nil {
 
@@ -415,7 +444,7 @@ struct RawdeaSettingsView: View {
         }
     }
 
-    // MARK: - Sign out and delete
+    // MARK: - Log out and delete
 
     private var signOutSection: some View {
 
@@ -431,10 +460,7 @@ struct RawdeaSettingsView: View {
                     spacing: RawdeaSpacing.sm
                 ) {
 
-                    settingsRow(
-                        title: "Sign out",
-                        isStrong: true
-                    )
+                    destructiveRow("Log out")
 
                     if authViewModel.isLoading {
 
@@ -454,16 +480,13 @@ struct RawdeaSettingsView: View {
 
             } label: {
 
-                settingsRow(
-                    title: "Delete account",
-                    isDestructive: true
-                )
+                destructiveRow("Delete account")
             }
             .listRowBackground(
                 RawdeaPalette.canvas
             )
             .accessibilityHint(
-                "Opens permanent account deletion settings"
+                "Opens permanent account deletion"
             )
         }
     }
@@ -474,105 +497,99 @@ struct RawdeaSettingsView: View {
 
         Section("About") {
 
-            LabeledContent {
-
-                Text(appVersion)
-                    .font(
-                        RawdeaTypography.metadata
-                    )
-                    .foregroundStyle(
-                        RawdeaPalette.secondaryText
-                    )
-
-            } label: {
-
-                Text("Version")
-                    .font(
-                        RawdeaTypography.body
-                    )
-                    .foregroundStyle(
-                        RawdeaPalette.primaryText
-                    )
-            }
-            .listRowBackground(
-                RawdeaPalette.canvas
-            )
-
             if let url = configuredHTTPSURL(
                 RawdeaPublicContact.privacyPolicyURL
             ) {
+                externalRow("lock", "Privacy policy", url: url)
+            }
 
-                Link(destination: url) {
+            if let url = configuredHTTPSURL(
+                RawdeaPublicContact.termsURL
+            ) {
+                externalRow("doc.text", "Terms of use", url: url)
+            }
 
-                    settingsRow(
-                        title: "Privacy Policy"
-                    )
-                }
-                .listRowBackground(
-                    RawdeaPalette.canvas
-                )
-
-            } else {
-
-                NavigationLink {
-
-                    SafetyInformationView()
-                        .rawdeaFlatBackButton()
-
-                } label: {
-
-                    settingsRow(
-                        title: "Privacy Information"
-                    )
-                }
-                .listRowBackground(
-                    RawdeaPalette.canvas
-                )
+            if !RawdeaPublicContact.email.isEmpty,
+               let url = URL(string: "mailto:\(RawdeaPublicContact.email)") {
+                externalRow("questionmark.circle", "Contact support", url: url)
             }
         }
     }
 
-    // MARK: - Reusable settings row
+    private var versionFooter: some View {
 
-    private func settingsRow(
-        title: String,
-        isDestructive: Bool = false,
-        isStrong: Bool = false
+        Text("Rawdea \(appVersion)")
+            .font(RawdeaTypography.metadata)
+            .foregroundStyle(RawdeaPalette.secondaryText)
+            .frame(maxWidth: .infinity)
+            .listRowSeparator(.hidden)
+            .listRowBackground(RawdeaPalette.canvas)
+    }
+
+    // MARK: - Reusable settings rows
+
+    private func iconRow(
+        _ symbol: String,
+        _ title: String,
+        value: String? = nil
     ) -> some View {
 
+        HStack(spacing: RawdeaSpacing.sm) {
+
+            Image(systemName: symbol)
+                .font(RawdeaTypography.body)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+
+            Text(title)
+                .font(RawdeaTypography.body)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: RawdeaSpacing.xs)
+
+            if let value {
+                Text(value)
+                    .font(RawdeaTypography.metadata)
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .foregroundStyle(RawdeaPalette.primaryText)
+        .frame(minHeight: RawdeaSpacing.minimumTouchTarget)
+        .contentShape(Rectangle())
+    }
+
+    private func externalRow(
+        _ symbol: String,
+        _ title: String,
+        url: URL
+    ) -> some View {
+
+        Link(destination: url) {
+
+            HStack {
+                iconRow(symbol, title)
+                Image(systemName: "arrow.up.right")
+                    .font(RawdeaTypography.metadata)
+                    .foregroundStyle(RawdeaPalette.secondaryText)
+                    .accessibilityHidden(true)
+            }
+        }
+        .listRowBackground(RawdeaPalette.canvas)
+    }
+
+    private func destructiveRow(_ title: String) -> some View {
+
         Text(title)
-            .font(isDestructive || isStrong
-                ? RawdeaTypography.authorName
-                : RawdeaTypography.body)
-            .foregroundStyle(
-                isDestructive
-                ? RawdeaPalette.danger
-                : RawdeaPalette.primaryText
-            )
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
+            .font(RawdeaTypography.body)
+            .foregroundStyle(RawdeaPalette.danger)
             .frame(
                 maxWidth: .infinity,
                 minHeight: RawdeaSpacing.minimumTouchTarget,
                 alignment: .leading
             )
             .contentShape(Rectangle())
-    }
-
-    private func detailRow(
-        title: String,
-        detail: String?
-    ) -> some View {
-
-        VStack(alignment: .leading, spacing: 0) {
-            settingsRow(title: title)
-            if let detail {
-                Text(detail)
-                    .font(RawdeaTypography.metadata)
-                    .foregroundStyle(RawdeaPalette.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
     }
 
     // MARK: - URL validation

@@ -11,6 +11,8 @@ final class ReleaseReadinessTests: XCTestCase {
             "Set RAWDEA_RELEASE_CHECK=1 to check release settings."
         )
 
+        XCTAssertFalse(RawdeaPublicContact.isPlaceholder, "public contact is still placeholder")
+
         let email = RawdeaPublicContact.email
         XCTAssertNotNil(
             email.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression),
@@ -18,7 +20,6 @@ final class ReleaseReadinessTests: XCTestCase {
         )
 
         for (name, value) in [
-            ("supportURL", RawdeaPublicContact.supportURL),
             ("privacyPolicyURL", RawdeaPublicContact.privacyPolicyURL),
             ("termsURL", RawdeaPublicContact.termsURL)
         ] {
